@@ -105,12 +105,14 @@
   transform: scale(0.965);
 }
 
-/* Fluid card grid matching Gradebook */
-.fluid-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
-  gap: 1.25rem;
-  width: 100%;
+@layer components {
+  /* Fluid card grid matching Gradebook */
+  .fluid-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+    gap: 1.25rem;
+    width: 100%;
+  }
 }
 
 /* Custom scrollbars */
