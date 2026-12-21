@@ -5,7 +5,6 @@ import {
   Image as ImageIcon,
   Upload,
   Trash2,
-  Sparkles,
   Check,
   ChevronDown,
   ChevronUp,
@@ -14,7 +13,6 @@ import {
   BARCODE_FORMATS,
   CARD_CATEGORIES,
   CARD_COLORS,
-  POPULAR_BRANDS,
   type BarcodeFormat,
   type CardCategory,
   type CardDisplayMode,
@@ -66,13 +64,6 @@ export const AddEditCardModal: React.FC<AddEditCardModalProps> = ({
 
   const frontInputRef = useRef<HTMLInputElement>(null);
   const backInputRef = useRef<HTMLInputElement>(null);
-
-  const handleApplyBrand = (brand: (typeof POPULAR_BRANDS)[number]) => {
-    setName(brand.name);
-    setColor(brand.color);
-    setCategory(brand.category);
-    setBarcodeFormat(brand.defaultFormat);
-  };
 
   const handlePhotoUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -195,32 +186,6 @@ export const AddEditCardModal: React.FC<AddEditCardModalProps> = ({
             {error && (
               <div className="px-4 py-3 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/40 text-red-700 dark:text-red-300 text-xs font-medium">
                 {error}
-              </div>
-            )}
-
-            {/* Quick Brand Presets (only when creating a new card) */}
-            {!isEditing && (
-              <div>
-                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-[#8e9196] mb-2">
-                  <Sparkles className="w-3.5 h-3.5 text-blue-500 dark:text-[#8ab4f8]" />
-                  Quick Presets
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {POPULAR_BRANDS.map((brand) => (
-                    <button
-                      key={brand.name}
-                      type="button"
-                      onClick={() => handleApplyBrand(brand)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-[#202123] hover:bg-slate-200/80 dark:hover:bg-[#26282a] text-slate-700 dark:text-[#e8eaed] transition-colors cursor-pointer"
-                    >
-                      <span
-                        className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                        style={{ backgroundColor: brand.color }}
-                      />
-                      {brand.name}
-                    </button>
-                  ))}
-                </div>
               </div>
             )}
 

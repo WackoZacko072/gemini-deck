@@ -1,25 +1,54 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" fill="none">
   <defs>
-    <linearGradient id="deckGrad1" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#3B82F6"/>
-      <stop offset="55%" stop-color="#2563EB"/>
-      <stop offset="100%" stop-color="#4F46E5"/>
+    <!-- Back (top) card gradient: vibrant Gemini blue -->
+    <linearGradient id="gd-back" x1="100" y1="80" x2="400" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3582F7" />
+      <stop offset="50%" stop-color="#4593FF" />
+      <stop offset="100%" stop-color="#3E8DFB" />
     </linearGradient>
-    <linearGradient id="deckGrad2" x1="12" y1="16" x2="52" y2="52" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.15"/>
+
+    <!-- Middle card gradient: bright sky blue -->
+    <linearGradient id="gd-mid" x1="100" y1="140" x2="400" y2="270" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#53A8FF" />
+      <stop offset="50%" stop-color="#65B8FF" />
+      <stop offset="100%" stop-color="#5AB0FF" />
+    </linearGradient>
+
+    <!-- Front (bottom) card gradient: periwinkle-violet on left to light sky blue on bottom-right -->
+    <linearGradient id="gd-front" x1="100" y1="220" x2="400" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7568FF" />
+      <stop offset="38%" stop-color="#707BFF" />
+      <stop offset="72%" stop-color="#74ACFF" />
+      <stop offset="100%" stop-color="#87D2FF" />
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#deckGrad1)"/>
-  <rect x="13" y="14" width="38" height="24" rx="6" fill="url(#deckGrad2)" stroke="rgba(255,255,255,0.35)" stroke-width="1.5"/>
-  <rect x="10" y="22" width="44" height="28" rx="7" fill="white" fill-opacity="0.96"/>
-  <rect x="16" y="37" width="4" height="8" rx="1" fill="#1D4ED8"/>
-  <rect x="22" y="37" width="2" height="8" rx="1" fill="#1D4ED8"/>
-  <rect x="26" y="37" width="5" height="8" rx="1" fill="#1D4ED8"/>
-  <rect x="33" y="37" width="2.5" height="8" rx="1" fill="#1D4ED8"/>
-  <rect x="37.5" y="37" width="4" height="8" rx="1" fill="#1D4ED8"/>
-  <rect x="43.5" y="37" width="2.5" height="8" rx="1" fill="#1D4ED8"/>
-  <path d="M44 26.5L45.4 29.6L48.5 31L45.4 32.4L44 35.5L42.6 32.4L39.5 31L42.6 29.6L44 26.5Z" fill="#2563EB"/>
-  <circle cx="19.5" cy="29.5" r="3" fill="#DBEAFE"/>
-  <circle cx="24" cy="29.5" r="3" fill="#93C5FD"/>
+
+  <!-- Back card (top arch peeking above middle card) -->
+  <path
+    d="M115 210 V162 C115 125 145 95 182 95 H318 C355 95 385 125 385 162 V210"
+    stroke="url(#gd-back)"
+    stroke-width="36"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Middle card (middle arch peeking above front card) -->
+  <path
+    d="M115 268 V218 C115 181 145 151 182 151 H318 C355 151 385 181 385 218 V268"
+    stroke="url(#gd-mid)"
+    stroke-width="36"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Front card (complete rounded rectangle outline) -->
+  <rect
+    x="115"
+    y="209"
+    width="270"
+    height="196"
+    rx="56"
+    stroke="url(#gd-front)"
+    stroke-width="36"
+  />
 </svg>

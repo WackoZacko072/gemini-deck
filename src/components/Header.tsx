@@ -91,17 +91,15 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[var(--header-bg)] border-b border-slate-200/80 dark:border-[#26282a] transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
         {/* Left: Gemini Deck Brand */}
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 select-none">
           <img
             src="/logo.svg"
-            alt="Gemini Deck logo"
-            className="w-9 h-9 rounded-xl shadow-xs flex-shrink-0"
+            alt="Gemini Deck"
+            className="w-7 h-7 sm:w-8 sm:h-8 flex-shrink-0 object-contain"
           />
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-lg sm:text-[19px] font-bold tracking-tight text-slate-900 dark:text-[#f8f9fa] truncate">
-              Gemini <span className="text-[#2563EB] dark:text-[#8ab4f8]">Deck</span>
-            </span>
-          </div>
+          <span className="text-lg sm:text-[21px] font-medium tracking-[-0.015em] text-slate-900 dark:text-[#f8f9fa] truncate">
+            Gemini Deck
+          </span>
         </div>
 
         {/* Right: Search, Add, Layout Toggle, Theme, Settings, Google Account */}
