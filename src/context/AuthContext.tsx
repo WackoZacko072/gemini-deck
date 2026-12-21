@@ -2,9 +2,9 @@ import React, { createContext, useContext, useEffect, useState, type ReactNode }
 import {
   type User,
   GoogleAuthProvider,
+  browserLocalPersistence,
+  setPersistence,
   signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
   signOut,
   onAuthStateChanged,
 } from 'firebase/auth';
@@ -69,9 +69,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       return;
     }
 
-    // Surface any error from a redirect-based sign-in fallback
-    getRedirectResult(auth).catch((error) => {
-      handleSignInError(error);
+    setPersistence(auth, browserLocalPersistence).catch(() => {
+      // ignore if browser restricts persistence
     });
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -105,7 +104,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
       return;
     }
-    if (err?.code === 'auth/unauthorized-domain') {
+    if (err?.code === 'auth/popup-blocked') {
+      setAuthError(
+        'Your browser blocked the Google Sign-In popup. Click the blocked-popup icon in your browser address bar, allow popups for this site, and click Sign in again.'
+      );
+    } else if (err?.code === 'auth/unauthorized-domain') {
       setAuthError(
         'Unauthorized domain: Add this domain (e.g. localhost or your Vercel URL) in Firebase Console → Authentication → Settings → Authorized domains.'
       );
@@ -130,16 +133,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error: unknown) {
-      const code = (error as { code?: string })?.code;
-      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-        try {
-          await signInWithRedirect(auth, googleProvider);
-          return;
-        } catch (redirectErr) {
-          handleSignInError(redirectErr);
-          return;
-        }
-      }
       handleSignInError(error);
     }
   };
@@ -156,16 +149,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       await signInWithPopup(auth, hintProvider);
     } catch (error: unknown) {
-      const code = (error as { code?: string })?.code;
-      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-        try {
-          await signInWithRedirect(auth, hintProvider);
-          return;
-        } catch (redirectErr) {
-          handleSignInError(redirectErr);
-          return;
-        }
-      }
       handleSignInError(error);
     }
   };
