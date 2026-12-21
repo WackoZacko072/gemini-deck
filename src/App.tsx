@@ -31,6 +31,17 @@ export const App: React.FC = () => {
   const [sortBy, setSortBy] = useState<SortOption>(() => {
     return (localStorage.getItem('gemini_deck_sort_by') as SortOption) || 'recent';
   });
+  const [mobileWalletStack, setMobileWalletStack] = useState<boolean>(() => {
+    return localStorage.getItem('gemini_deck_mobile_wallet_stack') === 'true';
+  });
+
+  const handleToggleMobileWalletStack = () => {
+    setMobileWalletStack((prev) => {
+      const next = !prev;
+      localStorage.setItem('gemini_deck_mobile_wallet_stack', String(next));
+      return next;
+    });
+  };
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -224,6 +235,8 @@ export const App: React.FC = () => {
           setIsAddModalOpen(true);
         }}
         onOpenScanner={() => setIsScannerOpen(true)}
+        mobileWalletStack={mobileWalletStack}
+        onToggleMobileWalletStack={handleToggleMobileWalletStack}
         syncState={syncState}
         onExportCards={handleExportCards}
         onImportCards={handleImportCards}
@@ -288,6 +301,7 @@ export const App: React.FC = () => {
           onSelectFilter={setActiveFilter}
           sortBy={sortBy}
           onChangeSort={handleChangeSort}
+          mobileWalletStack={mobileWalletStack}
           onOpenCard={handleOpenCard}
           onOpenAddCard={() => {
             setScannedPrefill(null);

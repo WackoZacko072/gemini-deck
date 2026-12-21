@@ -17,7 +17,9 @@ import {
   type MembershipCard,
 } from '../types/card';
 import { BarcodeDisplay } from './BarcodeDisplay';
+import { BannerPicker } from './BannerPicker';
 import { ModalPortal } from './ModalPortal';
+import { getBannerStyle } from '../utils/bannerPresets';
 
 interface CardDetailModalProps {
   card: MembershipCard;
@@ -51,6 +53,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   // Inline notes editing
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [draftNotes, setDraftNotes] = useState(card.notes || '');
+  const [showBannerPicker, setShowBannerPicker] = useState(false);
 
   // Keep local drafts in sync if card prop changes
   useEffect(() => {
@@ -125,9 +128,11 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   };
 
   const handleSelectColor = (swatch: string) => {
-    if (swatch !== card.color) {
-      void onUpdateCard({ ...card, color: swatch, updatedAt: Date.now() });
-    }
+    void onUpdateCard({ ...card, color: swatch, photoDataUrl: null, updatedAt: Date.now() });
+  };
+
+  const handleSelectBanner = (nextBanner: string | null) => {
+    void onUpdateCard({ ...card, photoDataUrl: nextBanner, updatedAt: Date.now() });
   };
 
   const activeBarcode = isEditingBarcode ? draftBarcode : card.barcodeNumber;
@@ -166,9 +171,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
           {/* Branded Header with Direct Click-to-Edit Title */}
           <div
             className="relative px-6 py-5 text-white overflow-hidden"
-            style={{
-              background: `linear-gradient(135deg, ${card.color}, ${card.color}dd)`,
-            }}
+            style={getBannerStyle(card.photoDataUrl, card.color)}
           >
             <div className="absolute -right-10 -top-10 w-36 h-36 rounded-full bg-white/15 blur-2xl pointer-events-none" />
             <div className="relative z-10 flex items-center justify-between gap-3">
@@ -337,7 +340,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               </div>
             )}
 
-            {/* Quick Color Picker + Inline Notes */}
+            {/* Quick Color Picker + Banner Picker + Inline Notes */}
             {!scanBoost && (
               <div className="space-y-3 pt-1">
                 <div className="flex items-center justify-center flex-wrap gap-1.5">
@@ -347,17 +350,40 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                       type="button"
                       onClick={() => handleSelectColor(swatch)}
                       className={`w-6 h-6 rounded-full flex items-center justify-center transition-transform cursor-pointer ${
-                        card.color === swatch
+                        card.color === swatch && !card.photoDataUrl
                           ? 'scale-110 ring-2 ring-offset-2 ring-blue-500 dark:ring-offset-[#18191b]'
                           : 'opacity-80 hover:opacity-100 hover:scale-105'
                       }`}
                       style={{ backgroundColor: swatch }}
                       aria-label={`Set card color ${swatch}`}
                     >
-                      {card.color === swatch && <Check className="w-3 h-3 text-white stroke-[3]" />}
+                      {card.color === swatch && !card.photoDataUrl && (
+                        <Check className="w-3 h-3 text-white stroke-[3]" />
+                      )}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => setShowBannerPicker((prev) => !prev)}
+                    className={`ml-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                      showBannerPicker || card.photoDataUrl
+                        ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-[#8ab4f8]'
+                        : 'bg-slate-100 dark:bg-[#202123] text-slate-600 dark:text-[#c4c7c5] hover:bg-slate-200/80'
+                    }`}
+                  >
+                    {showBannerPicker ? 'Hide banner' : 'Banner'}
+                  </button>
                 </div>
+
+                {showBannerPicker && (
+                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#202123]/70 border border-slate-200/70 dark:border-[#26282a] animate-slide-up">
+                    <BannerPicker
+                      value={card.photoDataUrl}
+                      onChange={handleSelectBanner}
+                      compact
+                    />
+                  </div>
+                )}
 
                 {/* Expiration + Inline Notes */}
                 <div className="rounded-2xl bg-slate-50 dark:bg-[#202123]/70 border border-slate-200/70 dark:border-[#26282a] p-3.5 space-y-2 text-xs">

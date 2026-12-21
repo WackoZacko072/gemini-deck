@@ -12,6 +12,7 @@ import {
   Upload,
   Plus,
   ScanBarcode,
+  Layers,
   User as UserIcon,
   Check,
   AlertCircle,
@@ -25,6 +26,8 @@ interface HeaderProps {
   onSearchChange: (value: string) => void;
   onOpenAddCard: () => void;
   onOpenScanner: () => void;
+  mobileWalletStack: boolean;
+  onToggleMobileWalletStack: () => void;
   syncState: SyncState;
   onExportCards: () => void;
   onImportCards: (file: File) => void;
@@ -36,6 +39,8 @@ export const Header: React.FC<HeaderProps> = ({
   onSearchChange,
   onOpenAddCard,
   onOpenScanner,
+  mobileWalletStack,
+  onToggleMobileWalletStack,
   syncState,
   onExportCards,
   onImportCards,
@@ -213,6 +218,35 @@ export const Header: React.FC<HeaderProps> = ({
                 >
                   <Upload className="w-[18px] h-[18px] text-slate-600 dark:text-[#e3e3e3] stroke-[1.8] flex-shrink-0" />
                   <span>Import deck</span>
+                </button>
+
+                {/* Mobile Wallet Stack toggle (Gradebook Material 3 Switch) */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={mobileWalletStack}
+                  onClick={onToggleMobileWalletStack}
+                  className="w-full text-left px-4 py-2.5 text-sm text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-white/[0.08] flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <Layers className="w-[18px] h-[18px] text-slate-600 dark:text-[#e3e3e3] stroke-[1.8] flex-shrink-0" />
+                    <span className="truncate">Wallet stack (mobile)</span>
+                  </div>
+                  <span
+                    className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center flex-shrink-0 border ${
+                      mobileWalletStack
+                        ? 'bg-blue-600 dark:bg-[#a8c7fa] border-blue-600 dark:border-[#a8c7fa] justify-end'
+                        : 'bg-slate-200 dark:bg-transparent border-slate-400 dark:border-[#8e918f] justify-start'
+                    }`}
+                  >
+                    <span
+                      className={`w-4 h-4 rounded-full transition-transform ${
+                        mobileWalletStack
+                          ? 'bg-white dark:bg-[#062e6f]'
+                          : 'bg-slate-500 dark:bg-[#8e918f]'
+                      }`}
+                    />
+                  </span>
                 </button>
 
                 <div className="my-1.5 border-t border-slate-200/80 dark:border-white/10" />

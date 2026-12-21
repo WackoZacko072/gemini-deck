@@ -2,6 +2,7 @@ import React from 'react';
 import { Star, CreditCard } from 'lucide-react';
 import type { MembershipCard } from '../types/card';
 import { BarcodeDisplay } from './BarcodeDisplay';
+import { getBannerStyle } from '../utils/bannerPresets';
 
 interface CardTileProps {
   card: MembershipCard;
@@ -29,12 +30,10 @@ export const CardTile: React.FC<CardTileProps> = ({
       }}
       className="bg-white dark:bg-[#18191b] rounded-3xl border border-slate-200/80 dark:border-[#26282a] hover:border-blue-300 dark:hover:border-[#8ab4f8]/50 overflow-hidden shadow-2xs hover:shadow-md google-card cursor-pointer flex flex-col group"
     >
-      {/* Branded Card Header */}
+      {/* Branded Card Header (Banner Image / Preset / Solid Color) */}
       <div
         className="relative px-5 pt-4 pb-4 text-white overflow-hidden"
-        style={{
-          background: `linear-gradient(135deg, ${card.color}, ${card.color}dd)`,
-        }}
+        style={getBannerStyle(card.photoDataUrl, card.color)}
       >
         <div className="absolute -right-8 -top-8 w-28 h-28 rounded-full bg-white/15 blur-xl pointer-events-none" />
         <div className="relative z-10 flex items-start justify-between gap-2">

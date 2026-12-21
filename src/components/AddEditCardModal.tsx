@@ -13,6 +13,7 @@ import {
   type MembershipCard,
 } from '../types/card';
 import { BarcodeDisplay } from './BarcodeDisplay';
+import { BannerPicker } from './BannerPicker';
 import { ModalPortal } from './ModalPortal';
 import { createCardId } from '../utils/cardService';
 
@@ -43,6 +44,7 @@ export const AddEditCardModal: React.FC<AddEditCardModalProps> = ({
     existingCard?.barcodeFormat || initialBarcodeFormat
   );
   const [color, setColor] = useState(existingCard?.color || CARD_COLORS[0]);
+  const [banner, setBanner] = useState<string | null>(existingCard?.photoDataUrl ?? null);
   const [memberTier, setMemberTier] = useState(existingCard?.memberTier || '');
   const [notes, setNotes] = useState(existingCard?.notes || '');
   const [expirationDate, setExpirationDate] = useState(existingCard?.expirationDate || '');
@@ -70,7 +72,7 @@ export const AddEditCardModal: React.FC<AddEditCardModalProps> = ({
       displayMode: 'barcode',
       barcodeNumber: barcodeNumber.trim(),
       barcodeFormat,
-      photoDataUrl: null,
+      photoDataUrl: banner || null,
       backPhotoDataUrl: null,
       color,
       category: existingCard?.category || 'other',
@@ -222,20 +224,26 @@ export const AddEditCardModal: React.FC<AddEditCardModalProps> = ({
                   <button
                     key={swatch}
                     type="button"
-                    onClick={() => setColor(swatch)}
+                    onClick={() => {
+                      setColor(swatch);
+                      setBanner(null);
+                    }}
                     className={`w-7 h-7 rounded-full flex items-center justify-center transition-transform cursor-pointer ${
-                      color === swatch
+                      color === swatch && !banner
                         ? 'scale-110 ring-2 ring-offset-2 ring-blue-500 dark:ring-offset-[#18191b]'
                         : 'hover:scale-105'
                     }`}
                     style={{ backgroundColor: swatch }}
                     aria-label={`Color ${swatch}`}
                   >
-                    {color === swatch && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
+                    {color === swatch && !banner && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
                   </button>
                 ))}
               </div>
             </div>
+
+            {/* Optional Card Banner (Upload or Default Preset) */}
+            <BannerPicker value={banner} onChange={setBanner} />
 
             {/* Collapsible Optional Details */}
             <div className="border-t border-slate-100 dark:border-[#26282a] pt-3">
