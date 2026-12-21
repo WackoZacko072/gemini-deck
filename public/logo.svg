@@ -1,54 +1,54 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" fill="none">
   <defs>
     <!-- Back (top) card gradient: vibrant Gemini blue -->
-    <linearGradient id="gd-back" x1="100" y1="80" x2="400" y2="210" gradientUnits="userSpaceOnUse">
+    <linearGradient id="gd-back" x1="100" y1="115" x2="400" y2="230" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#3582F7" />
-      <stop offset="50%" stop-color="#4593FF" />
+      <stop offset="50%" stop-color="#4795FF" />
       <stop offset="100%" stop-color="#3E8DFB" />
     </linearGradient>
 
     <!-- Middle card gradient: bright sky blue -->
-    <linearGradient id="gd-mid" x1="100" y1="140" x2="400" y2="270" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#53A8FF" />
-      <stop offset="50%" stop-color="#65B8FF" />
-      <stop offset="100%" stop-color="#5AB0FF" />
+    <linearGradient id="gd-mid" x1="100" y1="185" x2="400" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#55AAFF" />
+      <stop offset="50%" stop-color="#69BCFF" />
+      <stop offset="100%" stop-color="#5DB2FF" />
     </linearGradient>
 
     <!-- Front (bottom) card gradient: periwinkle-violet on left to light sky blue on bottom-right -->
-    <linearGradient id="gd-front" x1="100" y1="220" x2="400" y2="420" gradientUnits="userSpaceOnUse">
+    <linearGradient id="gd-front" x1="110" y1="265" x2="395" y2="380" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#7568FF" />
-      <stop offset="38%" stop-color="#707BFF" />
-      <stop offset="72%" stop-color="#74ACFF" />
-      <stop offset="100%" stop-color="#87D2FF" />
+      <stop offset="38%" stop-color="#6F7DFF" />
+      <stop offset="72%" stop-color="#76AFFF" />
+      <stop offset="100%" stop-color="#8AD4FF" />
     </linearGradient>
   </defs>
 
-  <!-- Back card (top arch peeking above middle card) -->
+  <!-- Back card (top arch) -->
   <path
-    d="M115 210 V162 C115 125 145 95 182 95 H318 C355 95 385 125 385 162 V210"
+    d="M113 248 V179 C113 147.5 138.5 122 170 122 H330 C361.5 122 387 147.5 387 179 V248"
     stroke="url(#gd-back)"
-    stroke-width="36"
+    stroke-width="30"
     stroke-linecap="round"
     stroke-linejoin="round"
   />
 
-  <!-- Middle card (middle arch peeking above front card) -->
+  <!-- Middle card (middle arch) -->
   <path
-    d="M115 268 V218 C115 181 145 151 182 151 H318 C355 151 385 181 385 218 V268"
+    d="M113 319 V249 C113 217.5 138.5 192 170 192 H330 C361.5 192 387 217.5 387 249 V319"
     stroke="url(#gd-mid)"
-    stroke-width="36"
+    stroke-width="30"
     stroke-linecap="round"
     stroke-linejoin="round"
   />
 
-  <!-- Front card (complete rounded rectangle outline) -->
+  <!-- Front card (sleek horizontal pill outline) -->
   <rect
-    x="115"
-    y="209"
-    width="270"
-    height="196"
-    rx="56"
+    x="113"
+    y="262"
+    width="274"
+    height="116"
+    rx="58"
     stroke="url(#gd-front)"
-    stroke-width="36"
+    stroke-width="30"
   />
 </svg>
