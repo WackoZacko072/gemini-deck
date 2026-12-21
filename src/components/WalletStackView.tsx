@@ -8,6 +8,8 @@ import {
   Sun,
   StickyNote,
   Palette,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   BARCODE_FORMATS,
@@ -57,8 +59,54 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
 
   const titleInputRef = useRef<HTMLInputElement>(null);
 
-  const selectedCard = selectedId ? cards.find((c) => c.id === selectedId) ?? null : null;
+  // Horizontal swipe gesture tracking for cycling cards while expanded
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [dragX, setDragX] = useState(0);
+
+  const selectedIndex = selectedId ? cards.findIndex((c) => c.id === selectedId) : -1;
+  const selectedCard = selectedIndex >= 0 ? cards[selectedIndex] : null;
   const isExpanded = Boolean(selectedCard);
+
+  const cycleCard = (direction: 'prev' | 'next') => {
+    if (cards.length <= 1 || selectedIndex < 0) return;
+    const nextIdx =
+      direction === 'next'
+        ? (selectedIndex + 1) % cards.length
+        : (selectedIndex - 1 + cards.length) % cards.length;
+    setSelectedId(cards[nextIdx].id);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (!isExpanded || cards.length <= 1 || isEditingTitle || isEditingBarcode || isEditingNotes) {
+      return;
+    }
+    const t = e.touches[0];
+    touchStartRef.current = { x: t.clientX, y: t.clientY };
+    setDragX(0);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!touchStartRef.current) return;
+    const t = e.touches[0];
+    const dx = t.clientX - touchStartRef.current.x;
+    const dy = t.clientY - touchStartRef.current.y;
+    if (Math.abs(dx) > Math.abs(dy) * 1.15 && Math.abs(dx) > 10) {
+      setDragX(Math.max(-90, Math.min(90, dx * 0.65)));
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (!touchStartRef.current) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touchStartRef.current.x;
+    const dy = t.clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+    setDragX(0);
+
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      cycleCard(dx < 0 ? 'next' : 'prev');
+    }
+  };
 
   // Observe expanded card height dynamically
   useEffect(() => {
@@ -237,6 +285,30 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
             Done
           </button>
 
+          {selectedCard && cards.length > 1 && (
+            <div className="flex items-center gap-1 bg-slate-200/80 dark:bg-[#26282a] rounded-full px-1.5 py-1">
+              <button
+                type="button"
+                onClick={() => cycleCard('prev')}
+                className="p-0.5 rounded-full text-slate-700 dark:text-[#e8eaed] active:scale-90 cursor-pointer"
+                aria-label="Previous card"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="text-[11px] font-bold text-slate-700 dark:text-[#e8eaed] px-1 tabular-nums">
+                {selectedIndex + 1} / {cards.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => cycleCard('next')}
+                className="p-0.5 rounded-full text-slate-700 dark:text-[#e8eaed] active:scale-90 cursor-pointer"
+                aria-label="Next card"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {selectedCard && (
             <button
               type="button"
@@ -288,6 +360,9 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
             <div
               key={card.id}
               ref={isSelected ? expandedCardRef : undefined}
+              onTouchStart={isSelected ? handleTouchStart : undefined}
+              onTouchMove={isSelected ? handleTouchMove : undefined}
+              onTouchEnd={isSelected ? handleTouchEnd : undefined}
               role={!isSelected ? 'button' : undefined}
               tabIndex={!isSelected ? 0 : undefined}
               onClick={() => {
@@ -310,11 +385,13 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
                 }
               }}
               style={{
-                transform: `translate3d(0, ${translateY}px, 0) scale(${scale})`,
+                transform: `translate3d(${isSelected ? dragX : 0}px, ${translateY}px, 0) scale(${scale})`,
                 zIndex,
                 opacity,
                 transition:
-                  'transform 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease, box-shadow 380ms ease',
+                  isSelected && dragX !== 0
+                    ? 'none'
+                    : 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease, box-shadow 380ms ease',
                 willChange: 'transform',
               }}
               className={`absolute top-0 left-0 right-0 rounded-[26px] overflow-hidden ${

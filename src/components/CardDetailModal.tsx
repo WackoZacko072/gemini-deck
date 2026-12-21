@@ -9,6 +9,8 @@ import {
   Sun,
   Calendar,
   StickyNote,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   BARCODE_FORMATS,
@@ -23,6 +25,9 @@ import { getBannerStyle } from '../utils/bannerPresets';
 
 interface CardDetailModalProps {
   card: MembershipCard;
+  cardIndex?: number;
+  totalCards?: number;
+  onNavigate?: (direction: 'prev' | 'next') => void;
   onClose: () => void;
   onUpdateCard: (updated: MembershipCard) => Promise<void> | void;
   onDelete: (cardId: string) => void;
@@ -31,6 +36,9 @@ interface CardDetailModalProps {
 
 export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   card,
+  cardIndex = 0,
+  totalCards = 1,
+  onNavigate,
   onClose,
   onUpdateCard,
   onDelete,
@@ -54,6 +62,61 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [draftNotes, setDraftNotes] = useState(card.notes || '');
   const [showBannerPicker, setShowBannerPicker] = useState(false);
+
+  // Horizontal swipe gesture tracking
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [dragX, setDragX] = useState(0);
+
+  const canCycle = Boolean(onNavigate && totalCards > 1);
+
+  // Keyboard arrow navigation when not editing text
+  useEffect(() => {
+    if (!canCycle || !onNavigate) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (isEditingTitle || isEditingBarcode || isEditingNotes) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        onNavigate('next');
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        onNavigate('prev');
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [canCycle, onNavigate, isEditingTitle, isEditingBarcode, isEditingNotes]);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (!canCycle || isEditingTitle || isEditingBarcode || isEditingNotes) return;
+    const t = e.touches[0];
+    touchStartRef.current = { x: t.clientX, y: t.clientY };
+    setDragX(0);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!touchStartRef.current) return;
+    const t = e.touches[0];
+    const dx = t.clientX - touchStartRef.current.x;
+    const dy = t.clientY - touchStartRef.current.y;
+    if (Math.abs(dx) > Math.abs(dy) * 1.15 && Math.abs(dx) > 10) {
+      setDragX(Math.max(-90, Math.min(90, dx * 0.65)));
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (!touchStartRef.current || !onNavigate) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touchStartRef.current.x;
+    const dy = t.clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+    setDragX(0);
+
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      onNavigate(dx < 0 ? 'next' : 'prev');
+    }
+  };
 
   // Keep local drafts in sync if card prop changes
   useEffect(() => {
@@ -161,6 +224,13 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
         onClick={onClose}
       >
         <div
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          style={{
+            transform: dragX !== 0 ? `translate3d(${dragX}px, 0, 0)` : undefined,
+            transition: dragX !== 0 ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
           className={`w-full max-w-lg max-h-[92vh] rounded-3xl overflow-hidden flex flex-col transition-all ${
             scanBoost
               ? 'bg-white border border-slate-200 shadow-none'
@@ -482,9 +552,33 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                 </button>
               )}
 
-              <span className="text-[11px] text-slate-400 dark:text-[#8e9196]">
-                Tap title or barcode to edit
-              </span>
+              {canCycle && onNavigate ? (
+                <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#202123] rounded-full px-1.5 py-1">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('prev')}
+                    className="p-0.5 rounded-full text-slate-600 dark:text-[#e8eaed] hover:bg-slate-200/80 dark:hover:bg-[#26282a] cursor-pointer"
+                    aria-label="Previous card"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-[#c4c7c5] px-1 tabular-nums">
+                    {cardIndex + 1} / {totalCards}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('next')}
+                    className="p-0.5 rounded-full text-slate-600 dark:text-[#e8eaed] hover:bg-slate-200/80 dark:hover:bg-[#26282a] cursor-pointer"
+                    aria-label="Next card"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <span className="text-[11px] text-slate-400 dark:text-[#8e9196]">
+                  Tap title or barcode to edit
+                </span>
+              )}
             </div>
           )}
         </div>

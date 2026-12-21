@@ -62,6 +62,31 @@ export const App: React.FC = () => {
 
   const favoriteCount = useMemo(() => cards.filter((c) => c.isFavorite).length, [cards]);
 
+  // Same filtered & sorted order used by Dashboard so popup swiping follows visible order
+  const orderedCards = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = cards.filter((card) => {
+      if (activeFilter === 'favorites' && !card.isFavorite) return false;
+      if (!q) return true;
+      return (
+        card.name.toLowerCase().includes(q) ||
+        card.barcodeNumber.toLowerCase().includes(q) ||
+        (card.memberTier?.toLowerCase().includes(q) ?? false) ||
+        (card.notes?.toLowerCase().includes(q) ?? false)
+      );
+    });
+
+    return list.sort((a, b) => {
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      if (sortBy === 'newest') return (b.createdAt || 0) - (a.createdAt || 0);
+      if (sortBy === 'favorites') {
+        if (a.isFavorite !== b.isFavorite) return a.isFavorite ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      }
+      return (b.lastUsedAt || b.updatedAt || 0) - (a.lastUsedAt || a.updatedAt || 0);
+    });
+  }, [cards, searchQuery, activeFilter, sortBy]);
+
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => {
@@ -237,7 +262,24 @@ export const App: React.FC = () => {
     }
   };
 
-  const activeCard = activeCardId ? cards.find((c) => c.id === activeCardId) ?? null : null;
+  const activeCardIndex = activeCardId
+    ? orderedCards.findIndex((c) => c.id === activeCardId)
+    : -1;
+  const activeCard =
+    activeCardIndex >= 0
+      ? orderedCards[activeCardIndex]
+      : activeCardId
+      ? cards.find((c) => c.id === activeCardId) ?? null
+      : null;
+
+  const handleNavigateCard = (direction: 'prev' | 'next') => {
+    if (orderedCards.length <= 1 || activeCardIndex < 0) return;
+    const nextIdx =
+      direction === 'next'
+        ? (activeCardIndex + 1) % orderedCards.length
+        : (activeCardIndex - 1 + orderedCards.length) % orderedCards.length;
+    setActiveCardId(orderedCards[nextIdx].id);
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-app)] text-[var(--text-primary)]">
@@ -369,6 +411,9 @@ export const App: React.FC = () => {
       {activeCard && (
         <CardDetailModal
           card={activeCard}
+          cardIndex={activeCardIndex >= 0 ? activeCardIndex : 0}
+          totalCards={orderedCards.length}
+          onNavigate={handleNavigateCard}
           onClose={() => setActiveCardId(null)}
           onUpdateCard={(updated) => handleSaveCard(updated)}
           onDelete={handleDeleteCard}
