@@ -11,8 +11,28 @@ import { db } from '../lib/firebase';
 import type { MembershipCard } from '../types/card';
 
 const GUEST_CARDS_KEY = 'gemini_deck_guest_cards_v1';
+const USER_CARDS_CACHE_PREFIX = 'gemini_deck_user_cards_cache_v1_';
 
 export type SyncState = 'local' | 'syncing' | 'synced' | 'error';
+
+export function loadCachedUserCards(uid: string): MembershipCard[] | null {
+  try {
+    const raw = localStorage.getItem(`${USER_CARDS_CACHE_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedUserCards(uid: string, cards: MembershipCard[]): void {
+  try {
+    localStorage.setItem(`${USER_CARDS_CACHE_PREFIX}${uid}`, JSON.stringify(cards));
+  } catch {
+    // ignore quota errors
+  }
+}
 
 export function loadGuestCards(): MembershipCard[] {
   try {

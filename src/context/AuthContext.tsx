@@ -19,6 +19,39 @@ export interface SavedAccount {
 }
 
 const SAVED_ACCOUNTS_KEY = 'gemini_deck_saved_accounts_v1';
+const LAST_ACTIVE_USER_KEY = 'gemini_deck_last_active_user_v1';
+
+export interface CachedUserProfile {
+  uid: string;
+  displayName: string | null;
+  email: string | null;
+  photoURL: string | null;
+}
+
+function loadLastActiveUser(): CachedUserProfile | null {
+  try {
+    const raw = localStorage.getItem(LAST_ACTIVE_USER_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.uid === 'string') return parsed as CachedUserProfile;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function persistLastActiveUser(profile: CachedUserProfile | null): void {
+  try {
+    if (profile) {
+      localStorage.setItem(LAST_ACTIVE_USER_KEY, JSON.stringify(profile));
+    } else {
+      localStorage.removeItem(LAST_ACTIVE_USER_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function loadSavedAccounts(): SavedAccount[] {
   try {
@@ -43,6 +76,7 @@ function persistSavedAccounts(accounts: SavedAccount[]): void {
 
 interface AuthContextType {
   user: User | null;
+  cachedUser: CachedUserProfile | null;
   savedAccounts: SavedAccount[];
   loading: boolean;
   isConfigured: boolean;
@@ -57,6 +91,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [cachedUser, setCachedUser] = useState<CachedUserProfile | null>(() => loadLastActiveUser());
   const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>(() => loadSavedAccounts());
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -75,6 +110,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
+      if (currentUser) {
+        const profile: CachedUserProfile = {
+          uid: currentUser.uid,
+          displayName: currentUser.displayName,
+          email: currentUser.email,
+          photoURL: currentUser.photoURL,
+        };
+        setCachedUser(profile);
+        persistLastActiveUser(profile);
+      } else {
+        setCachedUser(null);
+        persistLastActiveUser(null);
+      }
       if (currentUser && currentUser.email) {
         setSavedAccounts((prev) => {
           const entry: SavedAccount = {
@@ -158,6 +206,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       await signOut(auth);
       setUser(null);
+      setCachedUser(null);
+      persistLastActiveUser(null);
       setSavedAccounts([]);
       persistSavedAccounts([]);
     } catch (error) {
@@ -171,6 +221,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     <AuthContext.Provider
       value={{
         user,
+        cachedUser,
         savedAccounts,
         loading,
         isConfigured: configured,

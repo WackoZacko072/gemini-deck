@@ -11,7 +11,9 @@ import {
   clearGuestCards,
   deleteCloudCard,
   importCardsToCloud,
+  loadCachedUserCards,
   loadGuestCards,
+  saveCachedUserCards,
   saveCloudCard,
   saveGuestCards,
   subscribeToUserCards,
@@ -20,9 +22,15 @@ import {
 import type { BarcodeFormat, MembershipCard, SortOption } from './types/card';
 
 export const App: React.FC = () => {
-  const { user, loading: authLoading, authError, clearAuthError } = useAuth();
+  const { user, cachedUser, loading: authLoading, authError, clearAuthError } = useAuth();
 
-  const [cards, setCards] = useState<MembershipCard[]>(() => loadGuestCards());
+  const [cards, setCards] = useState<MembershipCard[]>(() => {
+    if (cachedUser?.uid) {
+      const cached = loadCachedUserCards(cachedUser.uid);
+      if (cached) return cached;
+    }
+    return loadGuestCards();
+  });
   const [syncState, setSyncState] = useState<SyncState>('local');
   const [pendingGuestCards, setPendingGuestCards] = useState<MembershipCard[]>([]);
 
@@ -77,11 +85,17 @@ export const App: React.FC = () => {
       setPendingGuestCards(guestCards);
     }
 
+    const cached = loadCachedUserCards(user.uid);
+    if (cached) {
+      setCards(cached);
+    }
+
     setSyncState('syncing');
     const unsubscribe = subscribeToUserCards(
       user.uid,
       (cloudCards) => {
         setCards(cloudCards);
+        saveCachedUserCards(user.uid, cloudCards);
         setSyncState('synced');
       },
       () => {

@@ -26,6 +26,10 @@ interface WalletStackViewProps {
   onToggleFavorite: (card: MembershipCard) => void;
 }
 
+const STACK_PEEK = 68;
+const IDLE_CARD_HEIGHT = 192;
+const EXPANDED_TOP_OFFSET = 48;
+
 export const WalletStackView: React.FC<WalletStackViewProps> = ({
   cards,
   onUpdateCard,
@@ -37,7 +41,11 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
   const [copied, setCopied] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // Inline editing states for the expanded card
+  // Measure the expanded card so the tucked bottom stack always sits cleanly right beneath it
+  const [expandedCardHeight, setExpandedCardHeight] = useState(430);
+  const expandedCardRef = useRef<HTMLDivElement | null>(null);
+
+  // Inline editing states for the selected card
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
   const [isEditingBarcode, setIsEditingBarcode] = useState(false);
@@ -50,9 +58,25 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   const selectedCard = selectedId ? cards.find((c) => c.id === selectedId) ?? null : null;
-  const otherCards = selectedCard ? cards.filter((c) => c.id !== selectedCard.id) : [];
+  const isExpanded = Boolean(selectedCard);
 
-  // Reset inline states whenever the selected card changes
+  // Observe expanded card height dynamically
+  useEffect(() => {
+    if (!isExpanded || !expandedCardRef.current) return;
+    const el = expandedCardRef.current;
+    const update = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 100) setExpandedCardHeight(Math.ceil(h));
+    };
+    update();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(update);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+  }, [isExpanded, selectedCard?.id, isEditingBarcode, showStylePicker, isEditingNotes, confirmDelete]);
+
+  // Reset inline states when switching selected card
   useEffect(() => {
     setScanBoost(false);
     setConfirmDelete(false);
@@ -68,7 +92,7 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
     }
   }, [selectedCard?.id]);
 
-  // Keep local drafts synced if card updates externally
+  // Sync drafts if card updates externally
   useEffect(() => {
     if (!selectedCard) return;
     if (!isEditingTitle) setDraftTitle(selectedCard.name);
@@ -78,14 +102,10 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
     }
     if (!isEditingNotes) setDraftNotes(selectedCard.notes || '');
   }, [
-    selectedCard?.name,
-    selectedCard?.barcodeNumber,
-    selectedCard?.barcodeFormat,
-    selectedCard?.notes,
+    selectedCard,
     isEditingTitle,
     isEditingBarcode,
     isEditingNotes,
-    selectedCard,
   ]);
 
   useEffect(() => {
@@ -95,7 +115,7 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
     }
   }, [isEditingTitle]);
 
-  // Keep phone screen awake while a card is pulled up for scanning
+  // Screen Wake Lock while card is pulled up
   useEffect(() => {
     if (!selectedCard) return;
     let wakeLock: { release: () => Promise<void> } | null = null;
@@ -115,26 +135,8 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
     };
   }, [selectedCard?.id]);
 
-  // Escape key collapses the pulled-up card back to the stack
-  useEffect(() => {
-    if (!selectedId) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isEditingTitle && !isEditingBarcode && !isEditingNotes) {
-        setSelectedId(null);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [selectedId, isEditingTitle, isEditingBarcode, isEditingNotes]);
-
-  const handleSelectCard = (card: MembershipCard) => {
-    setSelectedId(card.id);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const handleCloseExpanded = () => {
     if (selectedCard) {
-      // Update usage stats gently when returning to stack so the stack never jumps mid-view
       void onUpdateCard({
         ...selectedCard,
         useCount: (selectedCard.useCount || 0) + 1,
@@ -194,43 +196,48 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
     }
   };
 
-  const isExpanded = Boolean(selectedCard);
-  const activeBarcode = selectedCard
-    ? isEditingBarcode
-      ? draftBarcode
-      : selectedCard.barcodeNumber
-    : '';
-  const activeFormat = selectedCard
-    ? isEditingBarcode
-      ? draftFormat
-      : selectedCard.barcodeFormat
-    : 'AUTO';
-  const hasActiveBarcode = activeBarcode.trim().length > 0;
+  // Compute container height cleanly for both idle & expanded states
+  const otherCount = isExpanded ? Math.max(0, cards.length - 1) : 0;
+  const tuckedStartY = EXPANDED_TOP_OFFSET + expandedCardHeight + 24;
+  const idleTotalHeight = Math.max(240, (cards.length - 1) * STACK_PEEK + 225);
+  const expandedTotalHeight =
+    otherCount > 0 ? tuckedStartY + Math.min(otherCount, 4) * 12 + 90 : tuckedStartY + 20;
+
+  let otherCounter = 0;
 
   return (
     <div
       className={`md:hidden relative transition-colors duration-300 ${
         scanBoost && isExpanded
-          ? 'fixed inset-0 z-50 bg-white px-4 pt-5 pb-8 overflow-y-auto'
+          ? 'fixed inset-0 z-50 bg-white px-4 pt-5 pb-10 overflow-y-auto'
           : ''
       }`}
     >
-      {/* Top Done / Actions Bar (slides in smoothly when a card is pulled up) */}
+      {/* Persistent Single-Stage Apple Wallet Container */}
       <div
-        className={`flex items-center justify-between gap-2 overflow-hidden transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          isExpanded ? 'max-h-14 opacity-100 mb-3 translate-y-0' : 'max-h-0 opacity-0 mb-0 -translate-y-2 pointer-events-none'
-        }`}
+        className="relative w-full"
+        style={{
+          height: `${isExpanded ? expandedTotalHeight : idleTotalHeight}px`,
+          transition: 'height 460ms cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
       >
-        <button
-          type="button"
-          onClick={handleCloseExpanded}
-          className="px-4 py-1.5 rounded-full bg-slate-200/90 dark:bg-[#26282a] text-slate-900 dark:text-white text-sm font-semibold active:scale-95 transition-transform cursor-pointer"
+        {/* Top Done / Bright Bar (fades in smoothly above the pulled-up card) */}
+        <div
+          className={`absolute top-0 left-0 right-0 z-40 h-10 flex items-center justify-between transition-all duration-300 ${
+            isExpanded
+              ? 'opacity-100 translate-y-0 pointer-events-auto'
+              : 'opacity-0 -translate-y-2 pointer-events-none'
+          }`}
         >
-          Done
-        </button>
+          <button
+            type="button"
+            onClick={handleCloseExpanded}
+            className="px-4 py-1.5 rounded-full bg-slate-200/90 dark:bg-[#26282a] text-slate-900 dark:text-white text-sm font-semibold active:scale-95 transition-transform cursor-pointer"
+          >
+            Done
+          </button>
 
-        {selectedCard && (
-          <div className="flex items-center gap-1.5">
+          {selectedCard && (
             <button
               type="button"
               onClick={() => setScanBoost((prev) => !prev)}
@@ -243,350 +250,142 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
               <Sun className="w-3.5 h-3.5" />
               {scanBoost ? 'Exit Boost' : 'Bright'}
             </button>
-          </div>
-        )}
-      </div>
-
-      {/* EXPANDED TOP CARD (Apple Wallet Pull-Up View) */}
-      {selectedCard && (
-        <div
-          key={`expanded-${selectedCard.id}`}
-          className="w-full rounded-[28px] overflow-hidden border border-slate-200/80 dark:border-white/15 bg-white dark:bg-[#18191b] shadow-2xl animate-wallet-pull-up mb-24"
-        >
-          {/* Card Banner Header with Click-to-Edit Title */}
-          <div
-            className="relative px-5 pt-5 pb-5 text-white overflow-hidden"
-            style={getBannerStyle(selectedCard.photoDataUrl, selectedCard.color)}
-          >
-            <div className="absolute inset-x-0 top-0 h-px bg-white/35 pointer-events-none" />
-            <div className="relative z-10 flex items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                {isEditingTitle ? (
-                  <input
-                    ref={titleInputRef}
-                    type="text"
-                    value={draftTitle}
-                    onChange={(e) => setDraftTitle(e.target.value)}
-                    onBlur={commitTitle}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') commitTitle();
-                      if (e.key === 'Escape') {
-                        setDraftTitle(selectedCard.name);
-                        setIsEditingTitle(false);
-                      }
-                    }}
-                    maxLength={120}
-                    className="w-full px-3 py-1 rounded-xl bg-black/25 text-white text-xl font-bold tracking-tight border border-white/40 focus:outline-none"
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingTitle(true)}
-                    className="flex items-center gap-2 max-w-full text-left rounded-xl px-1.5 py-0.5 -ml-1.5 hover:bg-black/15 cursor-text"
-                  >
-                    <h2 className="text-2xl font-bold tracking-tight truncate drop-shadow-xs">
-                      {selectedCard.name}
-                    </h2>
-                    <Pencil className="w-4 h-4 text-white/80 flex-shrink-0" />
-                  </button>
-                )}
-                {selectedCard.memberTier && (
-                  <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/20 backdrop-blur-xs">
-                    {selectedCard.memberTier}
-                  </span>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onToggleFavorite(selectedCard)}
-                className="p-2 rounded-full bg-black/20 hover:bg-black/30 text-white flex-shrink-0 cursor-pointer"
-                aria-label="Toggle favorite"
-              >
-                <Star
-                  className={`w-4 h-4 ${
-                    selectedCard.isFavorite ? 'fill-amber-300 text-amber-300' : 'text-white/90'
-                  }`}
-                />
-              </button>
-            </div>
-          </div>
-
-          {/* Card Pass Body: Full Scannable Barcode + Inline Controls */}
-          <div className="p-4 sm:p-5 space-y-4">
-            <BarcodeDisplay value={activeBarcode} format={activeFormat} />
-
-            {/* Inline Barcode Editor */}
-            {isEditingBarcode ? (
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#202123] border border-slate-200 dark:border-[#383a3d] space-y-2.5 animate-slide-up">
-                <input
-                  type="text"
-                  value={draftBarcode}
-                  onChange={(e) => setDraftBarcode(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') commitBarcode();
-                  }}
-                  placeholder="Enter barcode number"
-                  autoFocus
-                  maxLength={256}
-                  className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#18191b] border border-slate-200 dark:border-[#383a3d] text-sm font-mono text-slate-900 dark:text-[#f8f9fa]"
-                />
-                <select
-                  value={draftFormat}
-                  onChange={(e) => setDraftFormat(e.target.value as BarcodeFormat)}
-                  className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#18191b] border border-slate-200 dark:border-[#383a3d] text-xs font-semibold text-slate-900 dark:text-[#f8f9fa]"
-                >
-                  {BARCODE_FORMATS.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDraftBarcode(selectedCard.barcodeNumber);
-                      setDraftFormat(selectedCard.barcodeFormat);
-                      setIsEditingBarcode(false);
-                    }}
-                    className="px-3 py-1.5 rounded-full text-xs font-semibold text-slate-500 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={commitBarcode}
-                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#2563EB] text-white cursor-pointer"
-                  >
-                    <Check className="w-3.5 h-3.5" /> Save
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {hasActiveBarcode && (
-                  <button
-                    type="button"
-                    onClick={handleCopyNumber}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold bg-slate-100 dark:bg-[#202123] text-slate-700 dark:text-[#e8eaed] cursor-pointer google-btn-press"
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-500" /> Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" /> Copy
-                      </>
-                    )}
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setIsEditingBarcode(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold bg-slate-100 dark:bg-[#202123] text-slate-700 dark:text-[#e8eaed] cursor-pointer google-btn-press"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                  {hasActiveBarcode ? 'Edit Barcode' : 'Add Barcode'}
-                </button>
-
-                {!scanBoost && (
-                  <button
-                    type="button"
-                    onClick={() => setShowStylePicker((prev) => !prev)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer google-btn-press ${
-                      showStylePicker
-                        ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-[#8ab4f8]'
-                        : 'bg-slate-100 dark:bg-[#202123] text-slate-700 dark:text-[#e8eaed]'
-                    }`}
-                  >
-                    <Palette className="w-3.5 h-3.5" />
-                    Banner
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* Collapsible Color & Banner Picker */}
-            {showStylePicker && !scanBoost && (
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#202123]/80 border border-slate-200/70 dark:border-[#26282a] space-y-3 animate-slide-up">
-                <div className="flex flex-wrap items-center justify-center gap-1.5">
-                  {CARD_COLORS.map((swatch) => (
-                    <button
-                      key={swatch}
-                      type="button"
-                      onClick={() =>
-                        void onUpdateCard({
-                          ...selectedCard,
-                          color: swatch,
-                          photoDataUrl: null,
-                          updatedAt: Date.now(),
-                        })
-                      }
-                      className={`w-6 h-6 rounded-full flex items-center justify-center cursor-pointer ${
-                        selectedCard.color === swatch && !selectedCard.photoDataUrl
-                          ? 'scale-110 ring-2 ring-offset-2 ring-blue-500 dark:ring-offset-[#18191b]'
-                          : 'opacity-85'
-                      }`}
-                      style={{ backgroundColor: swatch }}
-                    >
-                      {selectedCard.color === swatch && !selectedCard.photoDataUrl && (
-                        <Check className="w-3 h-3 text-white stroke-[3]" />
-                      )}
-                    </button>
-                  ))}
-                </div>
-                <BannerPicker
-                  value={selectedCard.photoDataUrl}
-                  onChange={(next) =>
-                    void onUpdateCard({
-                      ...selectedCard,
-                      photoDataUrl: next,
-                      updatedAt: Date.now(),
-                    })
-                  }
-                  compact
-                />
-              </div>
-            )}
-
-            {/* Inline Notes */}
-            {!scanBoost && (
-              <div className="rounded-2xl bg-slate-50 dark:bg-[#202123]/70 border border-slate-200/70 dark:border-[#26282a] p-3 text-xs">
-                {isEditingNotes ? (
-                  <div className="space-y-2">
-                    <textarea
-                      rows={2}
-                      value={draftNotes}
-                      onChange={(e) => setDraftNotes(e.target.value)}
-                      autoFocus
-                      placeholder="Add a note..."
-                      maxLength={500}
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#18191b] border border-slate-200 dark:border-[#383a3d] text-xs text-slate-900 dark:text-[#f8f9fa] resize-none"
-                    />
-                    <div className="flex justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDraftNotes(selectedCard.notes || '');
-                          setIsEditingNotes(false);
-                        }}
-                        className="px-2.5 py-1 rounded-full text-[11px] font-semibold text-slate-500 cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={commitNotes}
-                        className="px-3 py-1 rounded-full text-[11px] font-semibold bg-[#2563EB] text-white cursor-pointer"
-                      >
-                        Save
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingNotes(true)}
-                    className="w-full flex items-start gap-2 text-left text-slate-600 dark:text-[#c4c7c5] cursor-text"
-                  >
-                    <StickyNote className="w-4 h-4 text-slate-400 flex-shrink-0 mt-0.5" />
-                    <span className={selectedCard.notes ? 'whitespace-pre-wrap' : 'text-slate-400'}>
-                      {selectedCard.notes || 'Tap to add a note...'}
-                    </span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* Delete Row */}
-            {!scanBoost && (
-              <div className="pt-1 flex items-center justify-between border-t border-slate-100 dark:border-[#26282a]">
-                {confirmDelete ? (
-                  <div className="flex items-center gap-2 pt-2">
-                    <span className="text-xs font-semibold text-red-600 dark:text-red-400">
-                      Delete card?
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const id = selectedCard.id;
-                        setSelectedId(null);
-                        onDeleteCard(id);
-                      }}
-                      className="px-3 py-1 rounded-full text-xs font-bold bg-red-600 text-white cursor-pointer"
-                    >
-                      Yes
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(false)}
-                      className="px-3 py-1 rounded-full text-xs font-semibold text-slate-500 cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="inline-flex items-center gap-1.5 pt-2 text-xs font-semibold text-red-500 hover:text-red-600 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Delete
-                  </button>
-                )}
-
-                <span className="pt-2 text-[11px] text-slate-400">
-                  Tap cards below to go back
-                </span>
-              </div>
-            )}
-          </div>
+          )}
         </div>
-      )}
 
-      {/* IDLE APPLE WALLET STACK (All cards stacked cleanly when none is selected) */}
-      {!isExpanded && (
-        <div className="pt-1 pb-4 animate-wallet-stack-return">
-          {cards.map((card, idx) => {
-            const isLast = idx === cards.length - 1;
-            const hasBarcode = card.barcodeNumber.trim().length > 0;
-            return (
-              <div
-                key={card.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => handleSelectCard(card)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleSelectCard(card);
+        {/* ALL CARDS — Same DOM nodes animate smoothly up or down! */}
+        {cards.map((card, idx) => {
+          const isSelected = card.id === selectedId;
+          const isLastIdle = idx === cards.length - 1;
+          const hasBarcode = card.barcodeNumber.trim().length > 0;
+
+          let translateY = idx * STACK_PEEK;
+          let scale = 1;
+          let zIndex = idx + 1;
+          let opacity = 1;
+
+          if (isExpanded) {
+            if (isSelected) {
+              translateY = EXPANDED_TOP_OFFSET;
+              scale = 1;
+              zIndex = 50;
+              opacity = 1;
+            } else {
+              const slot = otherCounter++;
+              const visibleSlot = Math.min(slot, 3);
+              translateY = tuckedStartY + visibleSlot * 12;
+              scale = 0.94 + visibleSlot * 0.015;
+              zIndex = 10 + slot;
+              opacity = scanBoost ? 0 : slot > 4 ? 0 : 1;
+            }
+          }
+
+          const activeBarcode = isSelected && isEditingBarcode ? draftBarcode : card.barcodeNumber;
+          const activeFormat = isSelected && isEditingBarcode ? draftFormat : card.barcodeFormat;
+          const hasActiveBarcode = activeBarcode.trim().length > 0;
+
+          return (
+            <div
+              key={card.id}
+              ref={isSelected ? expandedCardRef : undefined}
+              role={!isSelected ? 'button' : undefined}
+              tabIndex={!isSelected ? 0 : undefined}
+              onClick={() => {
+                if (!isExpanded) {
+                  setSelectedId(card.id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                } else if (!isSelected) {
+                  // Clicking any of the tucked cards at the bottom returns the stack cleanly
+                  handleCloseExpanded();
+                }
+              }}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !isSelected) {
+                  e.preventDefault();
+                  if (!isExpanded) {
+                    setSelectedId(card.id);
+                  } else {
+                    handleCloseExpanded();
                   }
-                }}
+                }
+              }}
+              style={{
+                transform: `translate3d(0, ${translateY}px, 0) scale(${scale})`,
+                zIndex,
+                opacity,
+                transition:
+                  'transform 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease, box-shadow 380ms ease',
+                willChange: 'transform',
+              }}
+              className={`absolute top-0 left-0 right-0 rounded-[26px] overflow-hidden ${
+                isSelected
+                  ? 'bg-white dark:bg-[#18191b] border border-slate-200/80 dark:border-white/15 shadow-2xl'
+                  : 'border border-white/25 dark:border-white/15 shadow-[0_-8px_22px_rgba(0,0,0,0.24)] cursor-pointer'
+              }`}
+            >
+              {/* Card Colored/Banner Top Face */}
+              <div
                 style={{
                   ...getBannerStyle(card.photoDataUrl, card.color),
-                  zIndex: idx + 1,
+                  minHeight: isSelected
+                    ? 'auto'
+                    : isLastIdle && !isExpanded
+                    ? '214px'
+                    : isExpanded
+                    ? '86px'
+                    : `${IDLE_CARD_HEIGHT}px`,
                 }}
-                className={`relative w-full rounded-[26px] border border-white/25 dark:border-white/15 text-white overflow-hidden cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                  idx === 0 ? '' : '-mt-[106px]'
-                } ${
-                  isLast
-                    ? 'min-h-[210px] shadow-[0_-10px_28px_rgba(0,0,0,0.28)]'
-                    : 'h-[172px] shadow-[0_-8px_22px_rgba(0,0,0,0.24)]'
-                }`}
+                className="relative text-white overflow-hidden"
               >
                 <div className="absolute inset-x-0 top-0 h-px bg-white/35 pointer-events-none" />
 
-                <div className="relative z-10 px-5 pt-4 pb-3 flex items-start justify-between gap-3">
+                <div className="relative z-10 px-5 pt-4 pb-3.5 flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <h3 className="text-[18px] font-bold tracking-tight truncate drop-shadow-xs">
-                      {card.name}
-                    </h3>
-                    <p className="text-[11px] font-mono text-white/80 truncate mt-0.5">
-                      {card.memberTier || (hasBarcode ? card.barcodeNumber : 'Tap to open')}
-                    </p>
+                    {isSelected && isEditingTitle ? (
+                      <input
+                        ref={titleInputRef}
+                        type="text"
+                        value={draftTitle}
+                        onChange={(e) => setDraftTitle(e.target.value)}
+                        onBlur={commitTitle}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') commitTitle();
+                          if (e.key === 'Escape') {
+                            setDraftTitle(card.name);
+                            setIsEditingTitle(false);
+                          }
+                        }}
+                        maxLength={120}
+                        className="w-full px-3 py-1 rounded-xl bg-black/25 text-white text-xl font-bold tracking-tight border border-white/40 focus:outline-none"
+                      />
+                    ) : isSelected ? (
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingTitle(true)}
+                        className="flex items-center gap-2 max-w-full text-left rounded-xl px-1.5 py-0.5 -ml-1.5 hover:bg-black/15 cursor-text"
+                      >
+                        <h2 className="text-2xl font-bold tracking-tight truncate drop-shadow-xs">
+                          {card.name}
+                        </h2>
+                        <Pencil className="w-4 h-4 text-white/80 flex-shrink-0" />
+                      </button>
+                    ) : (
+                      <h3 className="text-[18px] font-bold tracking-tight truncate drop-shadow-xs">
+                        {card.name}
+                      </h3>
+                    )}
+
+                    {!isSelected && (
+                      <p className="text-[11px] font-mono text-white/80 truncate mt-0.5">
+                        {card.memberTier || (hasBarcode ? card.barcodeNumber : 'Tap to open')}
+                      </p>
+                    )}
+
+                    {isSelected && card.memberTier && (
+                      <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/20 backdrop-blur-xs">
+                        {card.memberTier}
+                      </span>
+                    )}
                   </div>
 
                   <button
@@ -606,7 +405,8 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
                   </button>
                 </div>
 
-                {isLast && (
+                {/* Idle front-most card compact barcode preview */}
+                {!isExpanded && isLastIdle && (
                   <div className="relative z-10 px-4 pb-4 pt-1">
                     {hasBarcode ? (
                       <BarcodeDisplay
@@ -622,51 +422,245 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
                   </div>
                 )}
               </div>
-            );
-          })}
-        </div>
-      )}
 
-      {/* TUCKED BOTTOM CARD TRAY (All other cards smoothly slide down here when one is selected!) */}
-      {isExpanded && !scanBoost && otherCards.length > 0 && (
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={handleCloseExpanded}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              handleCloseExpanded();
-            }
-          }}
-          aria-label="Return to card stack"
-          className="fixed left-4 right-4 bottom-[62px] z-30 cursor-pointer animate-wallet-tray-down"
-        >
-          <div className="relative">
-            {otherCards.slice(0, 4).map((card, i) => (
-              <div
-                key={card.id}
-                style={{
-                  ...getBannerStyle(card.photoDataUrl, card.color),
-                  zIndex: i + 1,
-                }}
-                className={`relative w-full h-12 rounded-t-[22px] border-t border-x border-white/25 px-4 pt-2.5 shadow-[0_-6px_18px_rgba(0,0,0,0.28)] ${
-                  i === 0 ? '' : '-mt-8'
-                }`}
-              >
-                <div className="flex items-center justify-between text-white/90">
-                  <span className="text-xs font-bold truncate drop-shadow-xs">{card.name}</span>
-                  {i === Math.min(otherCards.length, 4) - 1 && (
-                    <span className="text-[10px] font-semibold bg-black/25 px-2 py-0.5 rounded-full">
-                      {otherCards.length} more
-                    </span>
+              {/* Expanded Pass Body (only shown on the selected top card) */}
+              {isSelected && (
+                <div className="p-4 sm:p-5 space-y-4">
+                  <BarcodeDisplay value={activeBarcode} format={activeFormat} />
+
+                  {/* Inline Barcode Editor */}
+                  {isEditingBarcode ? (
+                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#202123] border border-slate-200 dark:border-[#383a3d] space-y-2.5">
+                      <input
+                        type="text"
+                        value={draftBarcode}
+                        onChange={(e) => setDraftBarcode(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') commitBarcode();
+                        }}
+                        placeholder="Enter barcode number"
+                        autoFocus
+                        maxLength={256}
+                        className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#18191b] border border-slate-200 dark:border-[#383a3d] text-sm font-mono text-slate-900 dark:text-[#f8f9fa]"
+                      />
+                      <select
+                        value={draftFormat}
+                        onChange={(e) => setDraftFormat(e.target.value as BarcodeFormat)}
+                        className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#18191b] border border-slate-200 dark:border-[#383a3d] text-xs font-semibold text-slate-900 dark:text-[#f8f9fa]"
+                      >
+                        {BARCODE_FORMATS.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDraftBarcode(card.barcodeNumber);
+                            setDraftFormat(card.barcodeFormat);
+                            setIsEditingBarcode(false);
+                          }}
+                          className="px-3 py-1.5 rounded-full text-xs font-semibold text-slate-500 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={commitBarcode}
+                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#2563EB] text-white cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" /> Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {hasActiveBarcode && (
+                        <button
+                          type="button"
+                          onClick={handleCopyNumber}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold bg-slate-100 dark:bg-[#202123] text-slate-700 dark:text-[#e8eaed] cursor-pointer google-btn-press"
+                        >
+                          {copied ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-500" /> Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" /> Copy
+                            </>
+                          )}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingBarcode(true)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold bg-slate-100 dark:bg-[#202123] text-slate-700 dark:text-[#e8eaed] cursor-pointer google-btn-press"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        {hasActiveBarcode ? 'Edit Barcode' : 'Add Barcode'}
+                      </button>
+
+                      {!scanBoost && (
+                        <button
+                          type="button"
+                          onClick={() => setShowStylePicker((prev) => !prev)}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer google-btn-press ${
+                            showStylePicker
+                              ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-[#8ab4f8]'
+                              : 'bg-slate-100 dark:bg-[#202123] text-slate-700 dark:text-[#e8eaed]'
+                          }`}
+                        >
+                          <Palette className="w-3.5 h-3.5" />
+                          Banner
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Style & Banner Picker */}
+                  {showStylePicker && !scanBoost && (
+                    <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#202123]/80 border border-slate-200/70 dark:border-[#26282a] space-y-3">
+                      <div className="flex flex-wrap items-center justify-center gap-1.5">
+                        {CARD_COLORS.map((swatch) => (
+                          <button
+                            key={swatch}
+                            type="button"
+                            onClick={() =>
+                              void onUpdateCard({
+                                ...card,
+                                color: swatch,
+                                photoDataUrl: null,
+                                updatedAt: Date.now(),
+                              })
+                            }
+                            className={`w-6 h-6 rounded-full flex items-center justify-center cursor-pointer ${
+                              card.color === swatch && !card.photoDataUrl
+                                ? 'scale-110 ring-2 ring-offset-2 ring-blue-500 dark:ring-offset-[#18191b]'
+                                : 'opacity-85'
+                            }`}
+                            style={{ backgroundColor: swatch }}
+                          >
+                            {card.color === swatch && !card.photoDataUrl && (
+                              <Check className="w-3 h-3 text-white stroke-[3]" />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                      <BannerPicker
+                        value={card.photoDataUrl}
+                        onChange={(next) =>
+                          void onUpdateCard({
+                            ...card,
+                            photoDataUrl: next,
+                            updatedAt: Date.now(),
+                          })
+                        }
+                        compact
+                      />
+                    </div>
+                  )}
+
+                  {/* Inline Notes */}
+                  {!scanBoost && (
+                    <div className="rounded-2xl bg-slate-50 dark:bg-[#202123]/70 border border-slate-200/70 dark:border-[#26282a] p-3 text-xs">
+                      {isEditingNotes ? (
+                        <div className="space-y-2">
+                          <textarea
+                            rows={2}
+                            value={draftNotes}
+                            onChange={(e) => setDraftNotes(e.target.value)}
+                            autoFocus
+                            placeholder="Add a note..."
+                            maxLength={500}
+                            className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#18191b] border border-slate-200 dark:border-[#383a3d] text-xs text-slate-900 dark:text-[#f8f9fa] resize-none"
+                          />
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDraftNotes(card.notes || '');
+                                setIsEditingNotes(false);
+                              }}
+                              className="px-2.5 py-1 rounded-full text-[11px] font-semibold text-slate-500 cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={commitNotes}
+                              className="px-3 py-1 rounded-full text-[11px] font-semibold bg-[#2563EB] text-white cursor-pointer"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingNotes(true)}
+                          className="w-full flex items-start gap-2 text-left text-slate-600 dark:text-[#c4c7c5] cursor-text"
+                        >
+                          <StickyNote className="w-4 h-4 text-slate-400 flex-shrink-0 mt-0.5" />
+                          <span className={card.notes ? 'whitespace-pre-wrap' : 'text-slate-400'}>
+                            {card.notes || 'Tap to add a note...'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Delete Row */}
+                  {!scanBoost && (
+                    <div className="pt-1 flex items-center justify-between border-t border-slate-100 dark:border-[#26282a]">
+                      {confirmDelete ? (
+                        <div className="flex items-center gap-2 pt-2">
+                          <span className="text-xs font-semibold text-red-600 dark:text-red-400">
+                            Delete card?
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const id = card.id;
+                              setSelectedId(null);
+                              onDeleteCard(id);
+                            }}
+                            className="px-3 py-1 rounded-full text-xs font-bold bg-red-600 text-white cursor-pointer"
+                          >
+                            Yes
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete(false)}
+                            className="px-3 py-1 rounded-full text-xs font-semibold text-slate-500 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(true)}
+                          className="inline-flex items-center gap-1.5 pt-2 text-xs font-semibold text-red-500 hover:text-red-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
+                        </button>
+                      )}
+
+                      <span className="pt-2 text-[11px] text-slate-400">
+                        Tap stack below to return
+                      </span>
+                    </div>
                   )}
                 </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };

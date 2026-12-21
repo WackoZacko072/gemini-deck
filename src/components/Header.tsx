@@ -46,8 +46,9 @@ export const Header: React.FC<HeaderProps> = ({
   onImportCards,
   cardCount,
 }) => {
-  const { user, savedAccounts, isConfigured, signInWithGoogle, switchAccount, logout } = useAuth();
+  const { user, cachedUser, loading: authLoading, savedAccounts, isConfigured, signInWithGoogle, switchAccount, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const displayUser = user || (authLoading ? cachedUser : null);
 
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -289,29 +290,32 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Google Account Avatar / Sign In */}
           <div className="relative" ref={userMenuRef}>
-            {user ? (
+            {displayUser ? (
               <button
                 type="button"
                 onClick={() => {
+                  if (!user) return;
                   setIsUserMenuOpen((prev) => !prev);
                   setIsSettingsOpen(false);
                 }}
                 className="relative flex items-center justify-center w-9 h-9 rounded-full ring-2 ring-slate-200 dark:ring-[#383a3d] hover:ring-blue-500 dark:hover:ring-[#8ab4f8] transition-all overflow-hidden cursor-pointer"
-                title={user.email || 'Account'}
+                title={displayUser.email || 'Account'}
               >
-                {user.photoURL ? (
+                {displayUser.photoURL ? (
                   <img
-                    src={user.photoURL}
-                    alt={user.displayName || 'User'}
+                    src={displayUser.photoURL}
+                    alt={displayUser.displayName || 'User'}
                     className="w-full h-full object-cover"
                     referrerPolicy="no-referrer"
                   />
                 ) : (
                   <div className="w-full h-full bg-[#2563EB] text-white flex items-center justify-center text-sm font-bold">
-                    {(user.displayName || user.email || 'U').charAt(0).toUpperCase()}
+                    {(displayUser.displayName || displayUser.email || 'U').charAt(0).toUpperCase()}
                   </div>
                 )}
               </button>
+            ) : authLoading ? (
+              <div className="w-9 h-9 rounded-full bg-slate-200/80 dark:bg-[#26282a] animate-pulse" />
             ) : (
               <button
                 type="button"
