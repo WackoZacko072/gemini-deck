@@ -141,9 +141,20 @@ export const AddEditCardModal: React.FC<AddEditCardModalProps> = ({
     try {
       await onSave(card);
       onClose();
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('Failed to save card:', err);
-      setError('Could not save card. Please check your connection and try again.');
+      const fbErr = err as { code?: string; message?: string };
+      if (fbErr?.code === 'permission-denied') {
+        setError(
+          'Firestore permission denied: Make sure you published the updated Firestore Rules in Firebase Console → Firestore Database → Rules.'
+        );
+      } else {
+        setError(
+          fbErr?.message
+            ? `Could not save card: ${fbErr.message}`
+            : 'Could not save card. Please check your connection and try again.'
+        );
+      }
     } finally {
       setIsSaving(false);
     }
