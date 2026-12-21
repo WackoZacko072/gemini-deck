@@ -8,8 +8,6 @@ import {
   Sun,
   StickyNote,
   Palette,
-  ChevronLeft,
-  ChevronRight,
 } from 'lucide-react';
 import {
   BARCODE_FORMATS,
@@ -284,30 +282,6 @@ export const WalletStackView: React.FC<WalletStackViewProps> = ({
           >
             Done
           </button>
-
-          {selectedCard && cards.length > 1 && (
-            <div className="flex items-center gap-1 bg-slate-200/80 dark:bg-[#26282a] rounded-full px-1.5 py-1">
-              <button
-                type="button"
-                onClick={() => cycleCard('prev')}
-                className="p-0.5 rounded-full text-slate-700 dark:text-[#e8eaed] active:scale-90 cursor-pointer"
-                aria-label="Previous card"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="text-[11px] font-bold text-slate-700 dark:text-[#e8eaed] px-1 tabular-nums">
-                {selectedIndex + 1} / {cards.length}
-              </span>
-              <button
-                type="button"
-                onClick={() => cycleCard('next')}
-                className="p-0.5 rounded-full text-slate-700 dark:text-[#e8eaed] active:scale-90 cursor-pointer"
-                aria-label="Next card"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          )}
 
           {selectedCard && (
             <button
