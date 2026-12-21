@@ -1,0 +1,178 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Gemini Deck Membership Card Wallet
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId} (matches Firebase Auth UID)
+// Access: Owner-only read, create, update, delete
+// Fields (all optional):
+//   - theme: string (optional, enum: ['light', 'dark']) - UI color theme
+//   - viewMode: string (optional, enum: ['grid', 'list']) - Card layout mode
+//   - sortBy: string (optional, enum: ['recent', 'name', 'newest', 'favorites']) - Card sort order
+//   - updatedAt: int | float (optional, >= 0) - Last preference update timestamp (epoch ms)
+//
+// Subcollection: users/{userId}/cards
+// Document ID: {cardId} (1..128 chars, matches document `id` field)
+// Access: Owner-only read, create, update, delete
+// Required Fields:
+//   - id: string (required, == cardId, size 1..128, immutable) - Card document ID
+//   - name: string (required, size 1..120) - Membership card display name
+//   - displayMode: string (required, enum: ['barcode', 'photo']) - Card display style
+//   - barcodeNumber: string (required, size 0..256) - Barcode / membership number
+//   - barcodeFormat: string (required, enum: ['AUTO', 'CODE128', 'EAN13', 'EAN8', 'UPC', 'CODE39', 'ITF', 'QR'])
+//   - color: string (required, size 4..20) - Card accent color token/hex
+//   - category: string (required, enum: ['grocery', 'retail', 'dining', 'fitness', 'travel', 'library', 'entertainment', 'other'])
+//   - isFavorite: bool (required) - Pinned/favorite flag
+//   - useCount: int | float (required, >= 0) - Number of times card has been used
+//   - lastUsedAt: int | float (required, >= 0) - Last used timestamp (epoch ms)
+//   - createdAt: int | float (required, >= 0, immutable) - Creation timestamp (epoch ms)
+//   - updatedAt: int | float (required, >= 0) - Last modified timestamp (epoch ms)
+// Optional Fields (may be omitted or null):
+//   - photoDataUrl: string | null (optional, size <= 700000) - Front card photo data URL
+//   - backPhotoDataUrl: string | null (optional, size <= 700000) - Back card photo data URL
+//   - memberTier: string | null (optional, size <= 80) - Membership tier label
+//   - notes: string | null (optional, size <= 500) - User notes
+//   - expirationDate: string | null (optional, size <= 32) - Card expiration date string
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonNegativeNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalNullableString(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in both create and update)
+    // ===============================================================
+
+    function isValidUserPreferences(data) {
+      return hasOnlyAllowedFields(data, ['theme', 'viewMode', 'sortBy', 'updatedAt']) &&
+        (!('theme' in data) || (data.theme is string && data.theme in ['light', 'dark'])) &&
+        (!('viewMode' in data) || (data.viewMode is string && data.viewMode in ['grid', 'list'])) &&
+        (!('sortBy' in data) || (data.sortBy is string && data.sortBy in ['recent', 'name', 'newest', 'favorites'])) &&
+        (!('updatedAt' in data) || isNonNegativeNumber(data.updatedAt));
+    }
+
+    function isValidCard(data, cardId) {
+      return hasOnlyAllowedFields(data, [
+          'id',
+          'name',
+          'displayMode',
+          'barcodeNumber',
+          'barcodeFormat',
+          'color',
+          'category',
+          'isFavorite',
+          'useCount',
+          'lastUsedAt',
+          'createdAt',
+          'updatedAt',
+          'photoDataUrl',
+          'backPhotoDataUrl',
+          'memberTier',
+          'notes',
+          'expirationDate'
+        ]) &&
+        hasRequiredFields(data, [
+          'id',
+          'name',
+          'displayMode',
+          'barcodeNumber',
+          'barcodeFormat',
+          'color',
+          'category',
+          'isFavorite',
+          'useCount',
+          'lastUsedAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidString(data.id, 1, 128) &&
+        data.id == cardId &&
+        isValidString(data.name, 1, 120) &&
+        data.displayMode is string &&
+        data.displayMode in ['barcode', 'photo'] &&
+        isValidString(data.barcodeNumber, 0, 256) &&
+        data.barcodeFormat is string &&
+        data.barcodeFormat in ['AUTO', 'CODE128', 'EAN13', 'EAN8', 'UPC', 'CODE39', 'ITF', 'QR'] &&
+        isValidString(data.color, 4, 20) &&
+        data.category is string &&
+        data.category in ['grocery', 'retail', 'dining', 'fitness', 'travel', 'library', 'entertainment', 'other'] &&
+        data.isFavorite is bool &&
+        isNonNegativeNumber(data.useCount) &&
+        isNonNegativeNumber(data.lastUsedAt) &&
+        isNonNegativeNumber(data.createdAt) &&
+        isNonNegativeNumber(data.updatedAt) &&
+        isValidOptionalNullableString(data, 'photoDataUrl', 700000) &&
+        isValidOptionalNullableString(data, 'backPhotoDataUrl', 700000) &&
+        isValidOptionalNullableString(data, 'memberTier', 80) &&
+        isValidOptionalNullableString(data, 'notes', 500) &&
+        isValidOptionalNullableString(data, 'expirationDate', 32);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Default deny for all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // User preferences document
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserPreferences(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserPreferences(request.resource.data);
+      allow delete: if isOwner(userId);
+
+      // User membership cards subcollection
+      match /cards/{cardId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidCard(request.resource.data, cardId);
+        allow update: if isOwner(userId) &&
+          isValidCard(request.resource.data, cardId) &&
+          areImmutableFieldsUnchanged(['id', 'createdAt']);
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}

@@ -1,0 +1,347 @@
+import React, { useState, useEffect } from 'react';
+import { AlertTriangle, CloudUpload, X } from 'lucide-react';
+import { useAuth } from './context/AuthContext';
+import { Header } from './components/Header';
+import { Dashboard } from './components/Dashboard';
+import { AddEditCardModal } from './components/AddEditCardModal';
+import { CardDetailModal } from './components/CardDetailModal';
+import {
+  clearGuestCards,
+  deleteCloudCard,
+  importCardsToCloud,
+  loadGuestCards,
+  saveCloudCard,
+  saveGuestCards,
+  subscribeToUserCards,
+  type SyncState,
+} from './utils/cardService';
+import type { CardCategory, MembershipCard, SortOption } from './types/card';
+
+export const App: React.FC = () => {
+  const { user, loading: authLoading, signInWithGoogle, authError, clearAuthError } = useAuth();
+
+  const [cards, setCards] = useState<MembershipCard[]>(() => loadGuestCards());
+  const [syncState, setSyncState] = useState<SyncState>('local');
+  const [pendingGuestCards, setPendingGuestCards] = useState<MembershipCard[]>([]);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<CardCategory | 'all' | 'favorites'>('all');
+  const [sortBy, setSortBy] = useState<SortOption>(() => {
+    return (localStorage.getItem('gemini_deck_sort_by') as SortOption) || 'recent';
+  });
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+    return (localStorage.getItem('gemini_deck_view_mode') as 'grid' | 'list') || 'grid';
+  });
+
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingCard, setEditingCard] = useState<MembershipCard | null>(null);
+  const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 2600);
+  };
+
+  // Subscribe to Firestore when signed in, or load local guest cards
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (!user) {
+      setCards(loadGuestCards());
+      setSyncState('local');
+      setPendingGuestCards([]);
+      return;
+    }
+
+    const guestCards = loadGuestCards();
+    if (guestCards.length > 0) {
+      setPendingGuestCards(guestCards);
+    }
+
+    setSyncState('syncing');
+    const unsubscribe = subscribeToUserCards(
+      user.uid,
+      (cloudCards) => {
+        setCards(cloudCards);
+        setSyncState('synced');
+      },
+      () => {
+        setSyncState('error');
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user, authLoading]);
+
+  const handleToggleViewMode = (mode: 'grid' | 'list') => {
+    setViewMode(mode);
+    localStorage.setItem('gemini_deck_view_mode', mode);
+  };
+
+  const handleChangeSort = (sort: SortOption) => {
+    setSortBy(sort);
+    localStorage.setItem('gemini_deck_sort_by', sort);
+  };
+
+  const handleSaveCard = async (card: MembershipCard) => {
+    if (user) {
+      setSyncState('syncing');
+      await saveCloudCard(user.uid, card);
+      setSyncState('synced');
+    } else {
+      setCards((prev) => {
+        const exists = prev.some((c) => c.id === card.id);
+        const next = exists ? prev.map((c) => (c.id === card.id ? card : c)) : [card, ...prev];
+        saveGuestCards(next);
+        return next;
+      });
+    }
+    showToast(editingCard ? `Updated "${card.name}"` : `Added "${card.name}"`);
+  };
+
+  const handleDeleteCard = async (cardId: string) => {
+    const target = cards.find((c) => c.id === cardId);
+    setActiveCardId(null);
+
+    if (user) {
+      setSyncState('syncing');
+      await deleteCloudCard(user.uid, cardId);
+      setSyncState('synced');
+    } else {
+      setCards((prev) => {
+        const next = prev.filter((c) => c.id !== cardId);
+        saveGuestCards(next);
+        return next;
+      });
+    }
+    if (target) showToast(`Deleted "${target.name}"`);
+  };
+
+  const handleToggleFavorite = async (card: MembershipCard) => {
+    const updated: MembershipCard = {
+      ...card,
+      isFavorite: !card.isFavorite,
+      updatedAt: Date.now(),
+    };
+    if (user) {
+      await saveCloudCard(user.uid, updated);
+    } else {
+      setCards((prev) => {
+        const next = prev.map((c) => (c.id === card.id ? updated : c));
+        saveGuestCards(next);
+        return next;
+      });
+    }
+  };
+
+  const handleOpenCard = (card: MembershipCard) => {
+    setActiveCardId(card.id);
+    // Track usage so recently scanned cards bubble up
+    const touched: MembershipCard = {
+      ...card,
+      useCount: (card.useCount || 0) + 1,
+      lastUsedAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    if (user) {
+      void saveCloudCard(user.uid, touched);
+    } else {
+      setCards((prev) => {
+        const next = prev.map((c) => (c.id === card.id ? touched : c));
+        saveGuestCards(next);
+        return next;
+      });
+    }
+  };
+
+  const handleMergeGuestCards = async () => {
+    if (!user || pendingGuestCards.length === 0) return;
+    try {
+      setSyncState('syncing');
+      await importCardsToCloud(user.uid, pendingGuestCards);
+      clearGuestCards();
+      setPendingGuestCards([]);
+      setSyncState('synced');
+      showToast(`Synced ${pendingGuestCards.length} local card(s) to your Google account`);
+    } catch {
+      setSyncState('error');
+      showToast('Failed to sync local cards');
+    }
+  };
+
+  const handleExportCards = () => {
+    const blob = new Blob([JSON.stringify(cards, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gemini-deck-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${cards.length} card(s)`);
+  };
+
+  const handleImportCards = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!Array.isArray(parsed)) {
+        showToast('Invalid backup file format');
+        return;
+      }
+      const validCards: MembershipCard[] = parsed.filter(
+        (item) => item && typeof item.id === 'string' && typeof item.name === 'string'
+      );
+      if (validCards.length === 0) {
+        showToast('No valid cards found in file');
+        return;
+      }
+
+      if (user) {
+        setSyncState('syncing');
+        await importCardsToCloud(user.uid, validCards);
+        setSyncState('synced');
+      } else {
+        setCards((prev) => {
+          const map = new Map(prev.map((c) => [c.id, c]));
+          for (const c of validCards) map.set(c.id, c);
+          const merged = Array.from(map.values());
+          saveGuestCards(merged);
+          return merged;
+        });
+      }
+      showToast(`Imported ${validCards.length} card(s)`);
+    } catch {
+      showToast('Could not read JSON backup file');
+    }
+  };
+
+  const activeCard = activeCardId ? cards.find((c) => c.id === activeCardId) ?? null : null;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[var(--bg-app)] text-[var(--text-primary)]">
+      <Header
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        viewMode={viewMode}
+        onToggleViewMode={handleToggleViewMode}
+        onOpenAddCard={() => {
+          setEditingCard(null);
+          setIsAddModalOpen(true);
+        }}
+        syncState={syncState}
+        onExportCards={handleExportCards}
+        onImportCards={handleImportCards}
+        cardCount={cards.length}
+      />
+
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
+        {/* Auth Error Banner */}
+        {authError && (
+          <div className="flex items-start justify-between gap-3 px-4 py-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 text-amber-900 dark:text-amber-200 text-xs sm:text-sm animate-slide-up">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>{authError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={clearAuthError}
+              className="p-1 rounded-full hover:bg-amber-200/50 dark:hover:bg-amber-900/50 cursor-pointer"
+              aria-label="Dismiss error"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Guest Card Merge Banner when signing in with existing local cards */}
+        {user && pendingGuestCards.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/50 text-blue-900 dark:text-blue-200 text-xs sm:text-sm animate-slide-up">
+            <div className="flex items-center gap-2.5">
+              <CloudUpload className="w-4 h-4 flex-shrink-0 text-blue-600 dark:text-[#8ab4f8]" />
+              <span>
+                You have <strong>{pendingGuestCards.length}</strong> local card
+                {pendingGuestCards.length === 1 ? '' : 's'} saved on this browser. Sync them to your Google account?
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleMergeGuestCards}
+                className="px-3.5 py-1.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
+              >
+                Sync Now
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearGuestCards();
+                  setPendingGuestCards([]);
+                }}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/40 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
+        <Dashboard
+          cards={cards}
+          searchQuery={searchQuery}
+          selectedCategory={selectedCategory}
+          onSelectCategory={setSelectedCategory}
+          sortBy={sortBy}
+          onChangeSort={handleChangeSort}
+          viewMode={viewMode}
+          onOpenCard={handleOpenCard}
+          onOpenAddCard={() => {
+            setEditingCard(null);
+            setIsAddModalOpen(true);
+          }}
+          onToggleFavorite={handleToggleFavorite}
+          isSignedIn={Boolean(user)}
+          onSignIn={signInWithGoogle}
+        />
+      </main>
+
+      {/* Add / Edit Modal */}
+      {isAddModalOpen && (
+        <AddEditCardModal
+          existingCard={editingCard}
+          onSave={handleSaveCard}
+          onClose={() => {
+            setIsAddModalOpen(false);
+            setEditingCard(null);
+          }}
+        />
+      )}
+
+      {/* Card Checkout / Scan Modal */}
+      {activeCard && (
+        <CardDetailModal
+          card={activeCard}
+          onClose={() => setActiveCardId(null)}
+          onEdit={(card) => {
+            setActiveCardId(null);
+            setEditingCard(card);
+            setIsAddModalOpen(true);
+          }}
+          onDelete={handleDeleteCard}
+          onToggleFavorite={handleToggleFavorite}
+        />
+      )}
+
+      {/* Subtle Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 dark:bg-[#f8f9fa] text-white dark:text-slate-900 text-xs sm:text-sm font-semibold shadow-xl animate-slide-up">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default App;
