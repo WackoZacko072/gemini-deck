@@ -89,6 +89,52 @@
   animation: googleSlideUp 0.28s cubic-bezier(0.2, 0, 0, 1) forwards;
 }
 
+/* Apple Wallet Stack Spring Animations */
+@keyframes walletPullUp {
+  0% {
+    opacity: 0.7;
+    transform: translateY(72px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes walletTrayDown {
+  0% {
+    opacity: 0;
+    transform: translateY(-90px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes walletStackReturn {
+  0% {
+    opacity: 0.75;
+    transform: translateY(28px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-wallet-pull-up {
+  animation: walletPullUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-wallet-tray-down {
+  animation: walletTrayDown 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-wallet-stack-return {
+  animation: walletStackReturn 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 .google-card {
   transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.24s cubic-bezier(0.2, 0, 0, 1), border-color 0.24s ease;
 }

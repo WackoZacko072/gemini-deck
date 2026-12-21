@@ -9,8 +9,7 @@ import {
 } from 'lucide-react';
 import type { MembershipCard, SortOption } from '../types/card';
 import { CardTile } from './CardTile';
-import { BarcodeDisplay } from './BarcodeDisplay';
-import { getBannerStyle } from '../utils/bannerPresets';
+import { WalletStackView } from './WalletStackView';
 
 interface DashboardProps {
   cards: MembershipCard[];
@@ -21,6 +20,8 @@ interface DashboardProps {
   onChangeSort: (sort: SortOption) => void;
   mobileWalletStack: boolean;
   onOpenCard: (card: MembershipCard) => void;
+  onUpdateCard: (updated: MembershipCard) => Promise<void> | void;
+  onDeleteCard: (cardId: string) => void;
   onOpenAddCard: () => void;
   onOpenScanner: () => void;
   onToggleFavorite: (card: MembershipCard) => void;
@@ -35,6 +36,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onChangeSort,
   mobileWalletStack,
   onOpenCard,
+  onUpdateCard,
+  onDeleteCard,
   onOpenAddCard,
   onOpenScanner,
   onToggleFavorite,
@@ -167,87 +170,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       ) : (
         <>
-          {/* Mobile Apple Wallet Stacked Deck (when enabled in Settings) */}
+          {/* Mobile Apple Wallet Stacked Deck with Pull-Up Animation (when enabled in Settings) */}
           {mobileWalletStack && (
-            <div className="md:hidden pt-1 pb-4">
-              {filteredCards.map((card, idx) => {
-                const isLast = idx === filteredCards.length - 1;
-                const hasBarcode = card.barcodeNumber.trim().length > 0;
-                return (
-                  <div
-                    key={card.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onOpenCard(card)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onOpenCard(card);
-                      }
-                    }}
-                    style={{
-                      ...getBannerStyle(card.photoDataUrl, card.color),
-                      zIndex: idx + 1,
-                    }}
-                    className={`relative w-full rounded-[26px] border border-white/25 dark:border-white/15 text-white overflow-hidden cursor-pointer transition-transform active:scale-[0.985] ${
-                      idx === 0 ? '' : '-mt-[106px]'
-                    } ${
-                      isLast
-                        ? 'min-h-[210px] shadow-[0_-10px_28px_rgba(0,0,0,0.28)]'
-                        : 'h-[172px] shadow-[0_-8px_22px_rgba(0,0,0,0.24)]'
-                    }`}
-                  >
-                    {/* Subtle glossy top edge highlight */}
-                    <div className="absolute inset-x-0 top-0 h-px bg-white/35 pointer-events-none" />
-
-                    {/* Top peeking strip (always visible in stack) */}
-                    <div className="relative z-10 px-5 pt-4 pb-3 flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-[18px] font-bold tracking-tight truncate drop-shadow-xs">
-                          {card.name}
-                        </h3>
-                        <p className="text-[11px] font-mono text-white/80 truncate mt-0.5">
-                          {card.memberTier || (hasBarcode ? card.barcodeNumber : 'Tap to view')}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleFavorite(card);
-                        }}
-                        className="p-1.5 rounded-full bg-black/20 hover:bg-black/30 text-white flex-shrink-0 cursor-pointer"
-                        aria-label={card.isFavorite ? 'Remove favorite' : 'Favorite card'}
-                      >
-                        <Star
-                          className={`w-4 h-4 ${
-                            card.isFavorite ? 'fill-amber-300 text-amber-300' : 'text-white/90'
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    {/* Front-most card reveals its scannable barcode right inside the wallet pass */}
-                    {isLast && (
-                      <div className="relative z-10 px-4 pb-4 pt-1">
-                        {hasBarcode ? (
-                          <BarcodeDisplay
-                            value={card.barcodeNumber}
-                            format={card.barcodeFormat}
-                            compact
-                          />
-                        ) : (
-                          <div className="py-5 rounded-2xl bg-black/20 backdrop-blur-xs text-center text-xs text-white/85 font-medium">
-                            Tap to add barcode
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <WalletStackView
+              cards={filteredCards}
+              onUpdateCard={onUpdateCard}
+              onDeleteCard={onDeleteCard}
+              onToggleFavorite={onToggleFavorite}
+            />
           )}
 
           {/* Standard Fluid Card Grid (always on desktop; on mobile when Wallet Stack is off) */}

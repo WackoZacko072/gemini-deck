@@ -303,6 +303,8 @@ export const App: React.FC = () => {
           onChangeSort={handleChangeSort}
           mobileWalletStack={mobileWalletStack}
           onOpenCard={handleOpenCard}
+          onUpdateCard={(updated) => handleSaveCard(updated)}
+          onDeleteCard={handleDeleteCard}
           onOpenAddCard={() => {
             setScannedPrefill(null);
             setIsAddModalOpen(true);
