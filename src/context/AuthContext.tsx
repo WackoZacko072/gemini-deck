@@ -3,6 +3,8 @@ import {
   type User,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut,
   onAuthStateChanged,
 } from 'firebase/auth';
@@ -67,6 +69,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       return;
     }
 
+    // Surface any error from a redirect-based sign-in fallback
+    getRedirectResult(auth).catch((error) => {
+      handleSignInError(error);
+    });
+
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       if (currentUser && currentUser.email) {
@@ -122,7 +129,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setAuthError(null);
     try {
       await signInWithPopup(auth, googleProvider);
-    } catch (error) {
+    } catch (error: unknown) {
+      const code = (error as { code?: string })?.code;
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          handleSignInError(redirectErr);
+          return;
+        }
+      }
       handleSignInError(error);
     }
   };
@@ -134,11 +151,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
 
     setAuthError(null);
+    const hintProvider = new GoogleAuthProvider();
+    hintProvider.setCustomParameters({ login_hint: email });
     try {
-      const hintProvider = new GoogleAuthProvider();
-      hintProvider.setCustomParameters({ login_hint: email });
       await signInWithPopup(auth, hintProvider);
-    } catch (error) {
+    } catch (error: unknown) {
+      const code = (error as { code?: string })?.code;
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        try {
+          await signInWithRedirect(auth, hintProvider);
+          return;
+        } catch (redirectErr) {
+          handleSignInError(redirectErr);
+          return;
+        }
+      }
       handleSignInError(error);
     }
   };
