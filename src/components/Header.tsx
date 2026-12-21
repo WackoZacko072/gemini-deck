@@ -2,8 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   Search,
   X,
-  LayoutGrid,
-  List,
   Sun,
   Moon,
   Settings,
@@ -13,6 +11,7 @@ import {
   Download,
   Upload,
   Plus,
+  ScanBarcode,
   User as UserIcon,
   Check,
   AlertCircle,
@@ -24,9 +23,8 @@ import type { SyncState } from '../utils/cardService';
 interface HeaderProps {
   searchQuery: string;
   onSearchChange: (value: string) => void;
-  viewMode: 'grid' | 'list';
-  onToggleViewMode: (mode: 'grid' | 'list') => void;
   onOpenAddCard: () => void;
+  onOpenScanner: () => void;
   syncState: SyncState;
   onExportCards: () => void;
   onImportCards: (file: File) => void;
@@ -36,9 +34,8 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   searchQuery,
   onSearchChange,
-  viewMode,
-  onToggleViewMode,
   onOpenAddCard,
+  onOpenScanner,
   syncState,
   onExportCards,
   onImportCards,
@@ -102,7 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
         </div>
 
-        {/* Right: Search, Add, Layout Toggle, Theme, Settings, Google Account */}
+        {/* Right: Search, Add (desktop), Settings (Gradebook layout), Google Account */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
           {/* Mobile Search Icon */}
           <button
@@ -114,7 +111,7 @@ export const Header: React.FC<HeaderProps> = ({
             <Search className="w-5 h-5" />
           </button>
 
-          {/* Desktop Search Pill (Gradebook Style) */}
+          {/* Desktop Search Pill */}
           <div className="hidden sm:flex relative items-center">
             <Search className="w-4 h-4 text-slate-400 dark:text-[#9aa0a6] absolute left-3.5 pointer-events-none" />
             <input
@@ -136,47 +133,17 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* Grid / List Toggle Pill */}
-          <div className="hidden sm:flex items-center bg-slate-100/90 dark:bg-[#18191b] border border-slate-200/80 dark:border-[#26282a] rounded-full p-1">
-            <button
-              type="button"
-              onClick={() => onToggleViewMode('grid')}
-              className={`p-1.5 rounded-full transition-all cursor-pointer ${
-                viewMode === 'grid'
-                  ? 'bg-white dark:bg-[#26282a] text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-400 dark:text-[#9aa0a6] hover:text-slate-700 dark:hover:text-[#e8eaed]'
-              }`}
-              title="Grid view"
-              aria-label="Grid view"
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggleViewMode('list')}
-              className={`p-1.5 rounded-full transition-all cursor-pointer ${
-                viewMode === 'list'
-                  ? 'bg-white dark:bg-[#26282a] text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-400 dark:text-[#9aa0a6] hover:text-slate-700 dark:hover:text-[#e8eaed]'
-              }`}
-              title="List view"
-              aria-label="List view"
-            >
-              <List className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Quick Add Button */}
+          {/* Desktop Quick Add Button (mobile uses bottom taskbar) */}
           <button
             type="button"
             onClick={onOpenAddCard}
-            className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-3.5 sm:px-4 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer google-btn-press"
+            className="hidden md:inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold shadow-xs transition-all cursor-pointer google-btn-press"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span className="hidden xs:inline">Add Card</span>
+            <span>Add Card</span>
           </button>
 
-          {/* Settings Menu */}
+          {/* Settings Menu (Gradebook Material 3 Popover Layout) */}
           <div className="relative" ref={settingsRef}>
             <button
               type="button"
@@ -184,7 +151,11 @@ export const Header: React.FC<HeaderProps> = ({
                 setIsSettingsOpen((prev) => !prev);
                 setIsUserMenuOpen(false);
               }}
-              className="p-2 rounded-full text-slate-600 dark:text-[#9aa0a6] hover:text-slate-900 dark:hover:text-[#e8eaed] hover:bg-slate-100 dark:hover:bg-[#18191b] transition-colors cursor-pointer"
+              className={`p-2 rounded-full transition-colors cursor-pointer google-btn-press ${
+                isSettingsOpen
+                  ? 'bg-slate-100 dark:bg-[#202123] text-blue-600 dark:text-[#8ab4f8] ring-2 ring-slate-300 dark:ring-white/70'
+                  : 'text-slate-600 dark:text-[#9aa0a6] hover:text-slate-900 dark:hover:text-[#e8eaed] hover:bg-slate-100 dark:hover:bg-[#18191b]'
+              }`}
               title="Settings"
               aria-label="Settings"
             >
@@ -192,40 +163,35 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
 
             {isSettingsOpen && (
-              <div className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-[#18191b] rounded-2xl border border-slate-200/90 dark:border-[#26282a] shadow-2xl p-2 z-50 animate-fade-scale">
-                <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-[#8e9196]">
-                  Preferences & Backup
-                </div>
-
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-[#e8eaed] hover:bg-slate-100 dark:hover:bg-[#202123] cursor-pointer"
-                >
-                  <span className="flex items-center gap-2.5">
-                    {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-500" />}
-                    {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
-                  </span>
-                  <span className="text-[11px] text-slate-400 font-semibold uppercase">
-                    {theme}
-                  </span>
-                </button>
-
-                <div className="my-1.5 border-t border-slate-100 dark:border-[#26282a]" />
-
+              <div className="absolute right-0 mt-2 w-[272px] bg-white dark:bg-[#1f1f1f] rounded-2xl shadow-2xl border border-slate-200/80 dark:border-white/10 py-2 z-50 animate-fade-scale">
+                {/* Scan card barcode */}
                 <button
                   type="button"
                   onClick={() => {
-                    onExportCards();
                     setIsSettingsOpen(false);
+                    onOpenScanner();
                   }}
-                  disabled={cardCount === 0}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-[#e8eaed] hover:bg-slate-100 dark:hover:bg-[#202123] disabled:opacity-45 cursor-pointer"
+                  className="w-full text-left px-4 py-2.5 text-sm text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-white/[0.08] flex items-center gap-3.5 cursor-pointer transition-colors"
                 >
-                  <Download className="w-4 h-4 text-blue-600 dark:text-[#8ab4f8]" />
-                  Export Deck (.json)
+                  <ScanBarcode className="w-[18px] h-[18px] text-slate-600 dark:text-[#e3e3e3] stroke-[1.8] flex-shrink-0" />
+                  <span>Scan card barcode</span>
                 </button>
 
+                {/* Export deck */}
+                <button
+                  type="button"
+                  disabled={cardCount === 0}
+                  onClick={() => {
+                    setIsSettingsOpen(false);
+                    onExportCards();
+                  }}
+                  className="w-full text-left px-4 py-2.5 text-sm text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-white/[0.08] disabled:opacity-45 flex items-center gap-3.5 cursor-pointer transition-colors"
+                >
+                  <Download className="w-[18px] h-[18px] text-slate-600 dark:text-[#e3e3e3] stroke-[1.8] flex-shrink-0" />
+                  <span>Export deck</span>
+                </button>
+
+                {/* Import deck */}
                 <input
                   ref={importInputRef}
                   type="file"
@@ -243,10 +209,45 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => importInputRef.current?.click()}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-[#e8eaed] hover:bg-slate-100 dark:hover:bg-[#202123] cursor-pointer"
+                  className="w-full text-left px-4 py-2.5 text-sm text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-white/[0.08] flex items-center gap-3.5 cursor-pointer transition-colors"
                 >
-                  <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  Import Deck (.json)
+                  <Upload className="w-[18px] h-[18px] text-slate-600 dark:text-[#e3e3e3] stroke-[1.8] flex-shrink-0" />
+                  <span>Import deck</span>
+                </button>
+
+                <div className="my-1.5 border-t border-slate-200/80 dark:border-white/10" />
+
+                {/* Dark theme toggle (Gradebook Material 3 Switch) */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={theme === 'dark'}
+                  onClick={toggleTheme}
+                  className="w-full text-left px-4 py-2.5 text-sm text-slate-800 dark:text-[#e3e3e3] hover:bg-slate-100 dark:hover:bg-white/[0.08] flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                >
+                  <div className="flex items-center gap-3.5">
+                    {theme === 'dark' ? (
+                      <Moon className="w-[18px] h-[18px] text-slate-600 dark:text-[#e3e3e3] stroke-[1.8] flex-shrink-0" />
+                    ) : (
+                      <Sun className="w-[18px] h-[18px] text-slate-600 dark:text-[#e3e3e3] stroke-[1.8] flex-shrink-0" />
+                    )}
+                    <span>Dark theme</span>
+                  </div>
+                  <span
+                    className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center flex-shrink-0 border ${
+                      theme === 'dark'
+                        ? 'bg-blue-600 dark:bg-[#a8c7fa] border-blue-600 dark:border-[#a8c7fa] justify-end'
+                        : 'bg-slate-200 dark:bg-transparent border-slate-400 dark:border-[#8e918f] justify-start'
+                    }`}
+                  >
+                    <span
+                      className={`w-4 h-4 rounded-full transition-transform ${
+                        theme === 'dark'
+                          ? 'bg-white dark:bg-[#062e6f]'
+                          : 'bg-slate-500 dark:bg-[#8e918f]'
+                      }`}
+                    />
+                  </span>
                 </button>
               </div>
             )}
@@ -307,7 +308,7 @@ export const Header: React.FC<HeaderProps> = ({
 
             {/* User Account Popover */}
             {isUserMenuOpen && user && (
-              <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-[#18191b] rounded-3xl border border-slate-200/90 dark:border-[#26282a] shadow-2xl p-3 z-50 animate-fade-scale">
+              <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-[#1f1f1f] rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-2xl p-3 z-50 animate-fade-scale">
                 <div className="flex items-center gap-3 p-2">
                   {user.photoURL ? (
                     <img
@@ -331,8 +332,8 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
                 </div>
 
-                {/* Cloud Sync Status Pill */}
-                <div className="mt-1 px-3 py-2 rounded-2xl bg-slate-50 dark:bg-[#202123] flex items-center justify-between text-xs">
+                {/* Cloud Sync Status */}
+                <div className="mt-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.05] flex items-center justify-between text-xs">
                   <span className="flex items-center gap-2 font-medium text-slate-600 dark:text-[#c4c7c5]">
                     {syncState === 'synced' ? (
                       <>
@@ -357,7 +358,7 @@ export const Header: React.FC<HeaderProps> = ({
 
                 {/* Switch Saved Accounts */}
                 {savedAccounts.length > 1 && (
-                  <div className="mt-2 pt-2 border-t border-slate-100 dark:border-[#26282a] space-y-1">
+                  <div className="mt-2 pt-2 border-t border-slate-100 dark:border-white/10 space-y-1">
                     <div className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Switch Account
                     </div>
@@ -371,7 +372,7 @@ export const Header: React.FC<HeaderProps> = ({
                             setIsUserMenuOpen(false);
                             void switchAccount(acc.email);
                           }}
-                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-[#202123] text-left cursor-pointer"
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.08] text-left cursor-pointer"
                         >
                           <div className="w-7 h-7 rounded-full bg-slate-200 dark:bg-[#26282a] flex items-center justify-center text-xs font-bold">
                             {acc.email.charAt(0).toUpperCase()}
@@ -393,14 +394,14 @@ export const Header: React.FC<HeaderProps> = ({
                   </p>
                 )}
 
-                <div className="mt-2 pt-2 border-t border-slate-100 dark:border-[#26282a]">
+                <div className="mt-2 pt-2 border-t border-slate-100 dark:border-white/10">
                   <button
                     type="button"
                     onClick={() => {
                       setIsUserMenuOpen(false);
                       void logout();
                     }}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-[#e8eaed] hover:bg-slate-100 dark:hover:bg-[#202123] cursor-pointer"
+                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-[#e8eaed] hover:bg-slate-100 dark:hover:bg-white/[0.08] cursor-pointer"
                   >
                     <LogOut className="w-4 h-4" /> Sign Out
                   </button>

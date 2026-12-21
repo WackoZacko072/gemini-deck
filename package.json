@@ -11,6 +11,7 @@
   "dependencies": {
     "clsx": "^2.1.1",
     "firebase": "^11.10.0",
+    "html5-qrcode": "^2.3.9",
     "jsbarcode": "^3.11.6",
     "lucide-react": "^0.511.0",
     "qrcode": "^1.5.4",

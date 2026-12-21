@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { AlertTriangle, CloudUpload, X } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { Header } from './components/Header';
 import { Dashboard } from './components/Dashboard';
 import { AddEditCardModal } from './components/AddEditCardModal';
 import { CardDetailModal } from './components/CardDetailModal';
+import { BarcodeScannerModal } from './components/BarcodeScannerModal';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import {
   clearGuestCards,
   deleteCloudCard,
@@ -15,28 +17,31 @@ import {
   subscribeToUserCards,
   type SyncState,
 } from './utils/cardService';
-import type { CardCategory, MembershipCard, SortOption } from './types/card';
+import type { BarcodeFormat, MembershipCard, SortOption } from './types/card';
 
 export const App: React.FC = () => {
-  const { user, loading: authLoading, signInWithGoogle, authError, clearAuthError } = useAuth();
+  const { user, loading: authLoading, authError, clearAuthError } = useAuth();
 
   const [cards, setCards] = useState<MembershipCard[]>(() => loadGuestCards());
   const [syncState, setSyncState] = useState<SyncState>('local');
   const [pendingGuestCards, setPendingGuestCards] = useState<MembershipCard[]>([]);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<CardCategory | 'all' | 'favorites'>('all');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'favorites'>('all');
   const [sortBy, setSortBy] = useState<SortOption>(() => {
     return (localStorage.getItem('gemini_deck_sort_by') as SortOption) || 'recent';
   });
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
-    return (localStorage.getItem('gemini_deck_view_mode') as 'grid' | 'list') || 'grid';
-  });
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [editingCard, setEditingCard] = useState<MembershipCard | null>(null);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [scannedPrefill, setScannedPrefill] = useState<{
+    number: string;
+    format: BarcodeFormat;
+  } | null>(null);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  const favoriteCount = useMemo(() => cards.filter((c) => c.isFavorite).length, [cards]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -76,30 +81,29 @@ export const App: React.FC = () => {
     return () => unsubscribe();
   }, [user, authLoading]);
 
-  const handleToggleViewMode = (mode: 'grid' | 'list') => {
-    setViewMode(mode);
-    localStorage.setItem('gemini_deck_view_mode', mode);
-  };
-
   const handleChangeSort = (sort: SortOption) => {
     setSortBy(sort);
     localStorage.setItem('gemini_deck_sort_by', sort);
   };
 
-  const handleSaveCard = async (card: MembershipCard) => {
+  const handleSaveCard = async (card: MembershipCard, silent = false) => {
+    const exists = cards.some((c) => c.id === card.id);
     if (user) {
       setSyncState('syncing');
       await saveCloudCard(user.uid, card);
       setSyncState('synced');
     } else {
       setCards((prev) => {
-        const exists = prev.some((c) => c.id === card.id);
-        const next = exists ? prev.map((c) => (c.id === card.id ? card : c)) : [card, ...prev];
+        const next = prev.some((c) => c.id === card.id)
+          ? prev.map((c) => (c.id === card.id ? card : c))
+          : [card, ...prev];
         saveGuestCards(next);
         return next;
       });
     }
-    showToast(editingCard ? `Updated "${card.name}"` : `Added "${card.name}"`);
+    if (!silent) {
+      showToast(exists ? `Saved "${card.name}"` : `Added "${card.name}"`);
+    }
   };
 
   const handleDeleteCard = async (cardId: string) => {
@@ -126,35 +130,25 @@ export const App: React.FC = () => {
       isFavorite: !card.isFavorite,
       updatedAt: Date.now(),
     };
-    if (user) {
-      await saveCloudCard(user.uid, updated);
-    } else {
-      setCards((prev) => {
-        const next = prev.map((c) => (c.id === card.id ? updated : c));
-        saveGuestCards(next);
-        return next;
-      });
-    }
+    await handleSaveCard(updated, true);
   };
 
   const handleOpenCard = (card: MembershipCard) => {
     setActiveCardId(card.id);
-    // Track usage so recently scanned cards bubble up
     const touched: MembershipCard = {
       ...card,
       useCount: (card.useCount || 0) + 1,
       lastUsedAt: Date.now(),
       updatedAt: Date.now(),
     };
-    if (user) {
-      void saveCloudCard(user.uid, touched);
-    } else {
-      setCards((prev) => {
-        const next = prev.map((c) => (c.id === card.id ? touched : c));
-        saveGuestCards(next);
-        return next;
-      });
-    }
+    void handleSaveCard(touched, true);
+  };
+
+  const handleBarcodeDetected = (value: string, format: BarcodeFormat) => {
+    setIsScannerOpen(false);
+    setScannedPrefill({ number: value, format });
+    setIsAddModalOpen(true);
+    showToast('Barcode scanned! Give your card a name.');
   };
 
   const handleMergeGuestCards = async () => {
@@ -225,19 +219,18 @@ export const App: React.FC = () => {
       <Header
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        viewMode={viewMode}
-        onToggleViewMode={handleToggleViewMode}
         onOpenAddCard={() => {
-          setEditingCard(null);
+          setScannedPrefill(null);
           setIsAddModalOpen(true);
         }}
+        onOpenScanner={() => setIsScannerOpen(true)}
         syncState={syncState}
         onExportCards={handleExportCards}
         onImportCards={handleImportCards}
         cardCount={cards.length}
       />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-24 md:pb-10 space-y-5">
         {/* Auth Error Banner */}
         {authError && (
           <div className="flex items-start justify-between gap-3 px-4 py-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 text-amber-900 dark:text-amber-200 text-xs sm:text-sm animate-slide-up">
@@ -256,7 +249,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* Guest Card Merge Banner when signing in with existing local cards */}
+        {/* Guest Card Merge Banner */}
         {user && pendingGuestCards.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/50 text-blue-900 dark:text-blue-200 text-xs sm:text-sm animate-slide-up">
             <div className="flex items-center gap-2.5">
@@ -280,7 +273,7 @@ export const App: React.FC = () => {
                   clearGuestCards();
                   setPendingGuestCards([]);
                 }}
-                className="px-3 py-1.5 rounded-full text-xs font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/40 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-full text-xs font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/40 cursor-pointer"
               >
                 Dismiss
               </button>
@@ -291,44 +284,63 @@ export const App: React.FC = () => {
         <Dashboard
           cards={cards}
           searchQuery={searchQuery}
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
+          activeFilter={activeFilter}
+          onSelectFilter={setActiveFilter}
           sortBy={sortBy}
           onChangeSort={handleChangeSort}
-          viewMode={viewMode}
           onOpenCard={handleOpenCard}
           onOpenAddCard={() => {
-            setEditingCard(null);
+            setScannedPrefill(null);
             setIsAddModalOpen(true);
           }}
+          onOpenScanner={() => setIsScannerOpen(true)}
           onToggleFavorite={handleToggleFavorite}
-          isSignedIn={Boolean(user)}
-          onSignIn={signInWithGoogle}
         />
       </main>
 
-      {/* Add / Edit Modal */}
+      {/* Mobile Bottom Taskbar */}
+      <MobileBottomNav
+        activeFilter={activeFilter}
+        favoriteCount={favoriteCount}
+        onSelectFilter={setActiveFilter}
+        onOpenScanner={() => setIsScannerOpen(true)}
+        onOpenAddCard={() => {
+          setScannedPrefill(null);
+          setIsAddModalOpen(true);
+        }}
+      />
+
+      {/* Add Card Modal */}
       {isAddModalOpen && (
         <AddEditCardModal
-          existingCard={editingCard}
-          onSave={handleSaveCard}
+          initialBarcodeNumber={scannedPrefill?.number || ''}
+          initialBarcodeFormat={scannedPrefill?.format || 'AUTO'}
+          onSave={(card) => handleSaveCard(card)}
+          onRequestScan={() => {
+            setIsAddModalOpen(false);
+            setIsScannerOpen(true);
+          }}
           onClose={() => {
             setIsAddModalOpen(false);
-            setEditingCard(null);
+            setScannedPrefill(null);
           }}
         />
       )}
 
-      {/* Card Checkout / Scan Modal */}
+      {/* Camera Barcode Scanner Modal */}
+      {isScannerOpen && (
+        <BarcodeScannerModal
+          onDetected={handleBarcodeDetected}
+          onClose={() => setIsScannerOpen(false)}
+        />
+      )}
+
+      {/* Card Scan & Inline Edit Modal */}
       {activeCard && (
         <CardDetailModal
           card={activeCard}
           onClose={() => setActiveCardId(null)}
-          onEdit={(card) => {
-            setActiveCardId(null);
-            setEditingCard(card);
-            setIsAddModalOpen(true);
-          }}
+          onUpdateCard={(updated) => handleSaveCard(updated)}
           onDelete={handleDeleteCard}
           onToggleFavorite={handleToggleFavorite}
         />
@@ -336,7 +348,7 @@ export const App: React.FC = () => {
 
       {/* Subtle Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 dark:bg-[#f8f9fa] text-white dark:text-slate-900 text-xs sm:text-sm font-semibold shadow-xl animate-slide-up">
+        <div className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 dark:bg-[#f8f9fa] text-white dark:text-slate-900 text-xs sm:text-sm font-semibold shadow-xl animate-slide-up">
           {toast}
         </div>
       )}
