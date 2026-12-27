@@ -3,6 +3,7 @@ import { AlertTriangle, CloudUpload, X } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { Header } from './components/Header';
 import { Dashboard } from './components/Dashboard';
+import { WalletView } from './components/WalletView';
 import { AddEditCardModal } from './components/AddEditCardModal';
 import { CardDetailModal } from './components/CardDetailModal';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
@@ -19,11 +20,33 @@ import {
   subscribeToUserCards,
   type SyncState,
 } from './utils/cardService';
+import {
+  loadCachedUserWallet,
+  loadGuestWallet,
+  saveCachedUserWallet,
+  saveCloudWallet,
+  saveGuestWallet,
+  subscribeToUserWallet,
+} from './utils/walletService';
 import type { BarcodeFormat, MembershipCard, SortOption } from './types/card';
+import type { WalletState } from './types/wallet';
 
 export const App: React.FC = () => {
   const { user, cachedUser, loading: authLoading, authError, clearAuthError } = useAuth();
 
+  // Top-level navigation: Wallet (first) | Cards (second)
+  const [activeTab, setActiveTab] = useState<'wallet' | 'cards'>(() => {
+    const saved = localStorage.getItem('gemini_deck_active_tab');
+    return saved === 'cards' ? 'cards' : 'wallet';
+  });
+
+  const handleChangeTab = (tab: 'wallet' | 'cards') => {
+    setActiveTab(tab);
+    localStorage.setItem('gemini_deck_active_tab', tab);
+    setSearchQuery('');
+  };
+
+  // Membership Cards state (instant cached hydration)
   const [cards, setCards] = useState<MembershipCard[]>(() => {
     if (cachedUser?.uid) {
       const cached = loadCachedUserCards(cachedUser.uid);
@@ -31,6 +54,16 @@ export const App: React.FC = () => {
     }
     return loadGuestCards();
   });
+
+  // Wallet Balance Tracker state (instant cached hydration)
+  const [wallet, setWallet] = useState<WalletState>(() => {
+    if (cachedUser?.uid) {
+      const cached = loadCachedUserWallet(cachedUser.uid);
+      if (cached) return cached;
+    }
+    return loadGuestWallet();
+  });
+
   const [syncState, setSyncState] = useState<SyncState>('local');
   const [pendingGuestCards, setPendingGuestCards] = useState<MembershipCard[]>([]);
 
@@ -43,14 +76,6 @@ export const App: React.FC = () => {
     return localStorage.getItem('gemini_deck_mobile_wallet_stack') === 'true';
   });
 
-  const handleToggleMobileWalletStack = () => {
-    setMobileWalletStack((prev) => {
-      const next = !prev;
-      localStorage.setItem('gemini_deck_mobile_wallet_stack', String(next));
-      return next;
-    });
-  };
-
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [scannedPrefill, setScannedPrefill] = useState<{
@@ -58,11 +83,10 @@ export const App: React.FC = () => {
     format: BarcodeFormat;
   } | null>(null);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  const [walletAddFocusSignal, setWalletAddFocusSignal] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
 
-  const favoriteCount = useMemo(() => cards.filter((c) => c.isFavorite).length, [cards]);
-
-  // Same filtered & sorted order used by Dashboard so popup swiping follows visible order
+  // Ordered cards matching Dashboard for popup swipe navigation
   const orderedCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = cards.filter((card) => {
@@ -94,12 +118,13 @@ export const App: React.FC = () => {
     }, 2600);
   };
 
-  // Subscribe to Firestore when signed in, or load local guest cards
+  // Subscribe to Firestore cards & wallet when signed in, or load local guest data
   useEffect(() => {
     if (authLoading) return;
 
     if (!user) {
       setCards(loadGuestCards());
+      setWallet(loadGuestWallet());
       setSyncState('local');
       setPendingGuestCards([]);
       return;
@@ -110,13 +135,14 @@ export const App: React.FC = () => {
       setPendingGuestCards(guestCards);
     }
 
-    const cached = loadCachedUserCards(user.uid);
-    if (cached) {
-      setCards(cached);
-    }
+    const cachedCards = loadCachedUserCards(user.uid);
+    if (cachedCards) setCards(cachedCards);
+
+    const cachedWallet = loadCachedUserWallet(user.uid);
+    if (cachedWallet) setWallet(cachedWallet);
 
     setSyncState('syncing');
-    const unsubscribe = subscribeToUserCards(
+    const unsubCards = subscribeToUserCards(
       user.uid,
       (cloudCards) => {
         setCards(cloudCards);
@@ -128,12 +154,54 @@ export const App: React.FC = () => {
       }
     );
 
-    return () => unsubscribe();
+    const unsubWallet = subscribeToUserWallet(
+      user.uid,
+      (cloudWallet) => {
+        // Only overwrite local cache if cloud has newer data or local is empty
+        setWallet((prev) => {
+          const next =
+            cloudWallet.updatedAt >= prev.updatedAt || prev.updatedAt === 0
+              ? cloudWallet
+              : prev;
+          saveCachedUserWallet(user.uid, next);
+          return next;
+        });
+      },
+      () => {
+        // Keep local wallet working smoothly even before updated Firestore rules are published
+      }
+    );
+
+    return () => {
+      unsubCards();
+      unsubWallet();
+    };
   }, [user, authLoading]);
+
+  const handleToggleMobileWalletStack = () => {
+    setMobileWalletStack((prev) => {
+      const next = !prev;
+      localStorage.setItem('gemini_deck_mobile_wallet_stack', String(next));
+      return next;
+    });
+  };
 
   const handleChangeSort = (sort: SortOption) => {
     setSortBy(sort);
     localStorage.setItem('gemini_deck_sort_by', sort);
+  };
+
+  const handleUpdateWallet = (nextWallet: WalletState, toastMsg?: string) => {
+    setWallet(nextWallet);
+    if (user) {
+      saveCachedUserWallet(user.uid, nextWallet);
+      void saveCloudWallet(user.uid, nextWallet).catch((err) => {
+        console.warn('Wallet cloud sync skipped (check Firestore rules):', err);
+      });
+    } else {
+      saveGuestWallet(nextWallet);
+    }
+    if (toastMsg) showToast(toastMsg);
   };
 
   const handleSaveCard = async (card: MembershipCard, silent = false) => {
@@ -197,8 +265,18 @@ export const App: React.FC = () => {
   const handleBarcodeDetected = (value: string, format: BarcodeFormat) => {
     setIsScannerOpen(false);
     setScannedPrefill({ number: value, format });
+    handleChangeTab('cards');
     setIsAddModalOpen(true);
     showToast('Barcode scanned! Give your card a name.');
+  };
+
+  const handlePrimaryAdd = () => {
+    if (activeTab === 'wallet') {
+      setWalletAddFocusSignal((n) => n + 1);
+    } else {
+      setScannedPrefill(null);
+      setIsAddModalOpen(true);
+    }
   };
 
   const handleMergeGuestCards = async () => {
@@ -284,12 +362,11 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-app)] text-[var(--text-primary)]">
       <Header
+        activeTab={activeTab}
+        onChangeTab={handleChangeTab}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        onOpenAddCard={() => {
-          setScannedPrefill(null);
-          setIsAddModalOpen(true);
-        }}
+        onPrimaryAdd={handlePrimaryAdd}
         onOpenScanner={() => setIsScannerOpen(true)}
         mobileWalletStack={mobileWalletStack}
         onToggleMobileWalletStack={handleToggleMobileWalletStack}
@@ -350,36 +427,43 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        <Dashboard
-          cards={cards}
-          searchQuery={searchQuery}
-          activeFilter={activeFilter}
-          onSelectFilter={setActiveFilter}
-          sortBy={sortBy}
-          onChangeSort={handleChangeSort}
-          mobileWalletStack={mobileWalletStack}
-          onOpenCard={handleOpenCard}
-          onUpdateCard={(updated) => handleSaveCard(updated)}
-          onDeleteCard={handleDeleteCard}
-          onOpenAddCard={() => {
-            setScannedPrefill(null);
-            setIsAddModalOpen(true);
-          }}
-          onOpenScanner={() => setIsScannerOpen(true)}
-          onToggleFavorite={handleToggleFavorite}
-        />
+        {activeTab === 'wallet' ? (
+          <WalletView
+            wallet={wallet}
+            cards={cards}
+            searchQuery={searchQuery}
+            focusAddSignal={walletAddFocusSignal}
+            onUpdateWallet={handleUpdateWallet}
+          />
+        ) : (
+          <Dashboard
+            cards={cards}
+            searchQuery={searchQuery}
+            activeFilter={activeFilter}
+            onSelectFilter={setActiveFilter}
+            sortBy={sortBy}
+            onChangeSort={handleChangeSort}
+            mobileWalletStack={mobileWalletStack}
+            onOpenCard={handleOpenCard}
+            onUpdateCard={(updated) => handleSaveCard(updated)}
+            onDeleteCard={handleDeleteCard}
+            onOpenAddCard={() => {
+              setScannedPrefill(null);
+              setIsAddModalOpen(true);
+            }}
+            onOpenScanner={() => setIsScannerOpen(true)}
+            onToggleFavorite={handleToggleFavorite}
+          />
+        )}
       </main>
 
-      {/* Mobile Bottom Taskbar */}
+      {/* Mobile Bottom Taskbar: Wallet | Cards | Scan | Add */}
       <MobileBottomNav
-        activeFilter={activeFilter}
-        favoriteCount={favoriteCount}
-        onSelectFilter={setActiveFilter}
+        activeTab={activeTab}
+        cardCount={cards.length}
+        onSelectTab={handleChangeTab}
         onOpenScanner={() => setIsScannerOpen(true)}
-        onOpenAddCard={() => {
-          setScannedPrefill(null);
-          setIsAddModalOpen(true);
-        }}
+        onPrimaryAdd={handlePrimaryAdd}
       />
 
       {/* Add Card Modal */}

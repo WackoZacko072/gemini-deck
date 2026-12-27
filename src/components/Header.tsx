@@ -13,6 +13,8 @@ import {
   Plus,
   ScanBarcode,
   Layers,
+  Wallet,
+  CreditCard,
   User as UserIcon,
   Check,
   AlertCircle,
@@ -22,9 +24,11 @@ import { useTheme } from '../context/ThemeContext';
 import type { SyncState } from '../utils/cardService';
 
 interface HeaderProps {
+  activeTab: 'wallet' | 'cards';
+  onChangeTab: (tab: 'wallet' | 'cards') => void;
   searchQuery: string;
   onSearchChange: (value: string) => void;
-  onOpenAddCard: () => void;
+  onPrimaryAdd: () => void;
   onOpenScanner: () => void;
   mobileWalletStack: boolean;
   onToggleMobileWalletStack: () => void;
@@ -35,9 +39,11 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
+  activeTab,
+  onChangeTab,
   searchQuery,
   onSearchChange,
-  onOpenAddCard,
+  onPrimaryAdd,
   onOpenScanner,
   mobileWalletStack,
   onToggleMobileWalletStack,
@@ -93,16 +99,46 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[var(--header-bg)] border-b border-slate-200/80 dark:border-[#26282a] transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-        {/* Left: Gemini Deck Brand */}
-        <div className="flex items-center gap-2 min-w-0 select-none">
-          <img
-            src="/logo.svg"
-            alt="Gemini Deck"
-            className="w-7 h-7 sm:w-8 sm:h-8 flex-shrink-0 object-contain"
-          />
-          <span className="text-lg sm:text-[21px] font-medium tracking-[-0.015em] text-slate-900 dark:text-[#f8f9fa] truncate">
-            Gemini Deck
-          </span>
+        {/* Left: Gemini Deck Brand + Desktop Tab Switcher */}
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 select-none">
+            <img
+              src="/logo.svg"
+              alt="Gemini Deck"
+              className="w-7 h-7 sm:w-8 sm:h-8 flex-shrink-0 object-contain"
+            />
+            <span className="text-lg sm:text-[21px] font-medium tracking-[-0.015em] text-slate-900 dark:text-[#f8f9fa] truncate">
+              Gemini Deck
+            </span>
+          </div>
+
+          {/* Desktop Navigation Pill: Wallet | Cards */}
+          <div className="hidden md:flex items-center p-1 rounded-full bg-slate-100/90 dark:bg-[#18191b] border border-slate-200/80 dark:border-[#26282a]">
+            <button
+              type="button"
+              onClick={() => onChangeTab('wallet')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'wallet'
+                  ? 'bg-white dark:bg-[#26282a] text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-500 dark:text-[#9aa0a6] hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Wallet className="w-3.5 h-3.5" />
+              Wallet
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeTab('cards')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'cards'
+                  ? 'bg-white dark:bg-[#26282a] text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-500 dark:text-[#9aa0a6] hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              Cards
+            </button>
+          </div>
         </div>
 
         {/* Right: Search, Add (desktop), Settings (Gradebook layout), Google Account */}
@@ -124,8 +160,8 @@ export const Header: React.FC<HeaderProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search cards..."
-              className="w-48 md:w-64 lg:w-72 h-10 pl-9 pr-8 text-sm bg-slate-100/90 dark:bg-[#18191b] hover:dark:bg-[#202123] text-slate-900 dark:text-[#f8f9fa] placeholder-slate-400 dark:placeholder-[#9aa0a6] rounded-full border border-slate-200/80 dark:border-[#26282a] focus:outline-none focus:ring-2 focus:ring-blue-500/40 dark:focus:ring-[#8ab4f8]/40 transition-all"
+              placeholder={activeTab === 'wallet' ? 'Search spending...' : 'Search cards...'}
+              className="w-48 md:w-56 lg:w-64 h-10 pl-9 pr-8 text-sm bg-slate-100/90 dark:bg-[#18191b] hover:dark:bg-[#202123] text-slate-900 dark:text-[#f8f9fa] placeholder-slate-400 dark:placeholder-[#9aa0a6] rounded-full border border-slate-200/80 dark:border-[#26282a] focus:outline-none focus:ring-2 focus:ring-blue-500/40 dark:focus:ring-[#8ab4f8]/40 transition-all"
             />
             {searchQuery && (
               <button
@@ -142,11 +178,11 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Desktop Quick Add Button (mobile uses bottom taskbar) */}
           <button
             type="button"
-            onClick={onOpenAddCard}
+            onClick={onPrimaryAdd}
             className="hidden md:inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold shadow-xs transition-all cursor-pointer google-btn-press"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Add Card</span>
+            <span>{activeTab === 'wallet' ? 'Log Spend' : 'Add Card'}</span>
           </button>
 
           {/* Settings Menu (Gradebook Material 3 Popover Layout) */}
@@ -460,7 +496,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search cards by name, number, or notes..."
+              placeholder={activeTab === 'wallet' ? 'Search purchases or amounts...' : 'Search cards by name, number, or notes...'}
               className="w-full h-10 pl-9 pr-9 text-sm bg-slate-100 dark:bg-[#18191b] text-slate-900 dark:text-[#f8f9fa] rounded-full border border-slate-200 dark:border-[#26282a] focus:outline-none focus:ring-2 focus:ring-blue-500/40"
             />
             {searchQuery && (

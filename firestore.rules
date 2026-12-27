@@ -36,6 +36,14 @@ rules_version = '2';
 //   - notes: string | null (optional, size <= 500) - User notes
 //   - expirationDate: string | null (optional, size <= 32) - Card expiration date string
 //
+// Subcollection: users/{userId}/wallet
+// Document ID: {walletId} (only 'main' is permitted)
+// Access: Owner-only read, create, update, delete
+// Required Fields:
+//   - startingBalance: int | float (required, >= 0) - Initial wallet balance
+//   - transactions: list (required, size <= 500) - Wallet transaction entries
+//   - updatedAt: int | float (required, >= 0) - Last modified timestamp (epoch ms)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -148,6 +156,23 @@ service cloud.firestore {
         isValidOptionalNullableString(data, 'expirationDate', 32);
     }
 
+    function isValidWallet(data) {
+      return hasOnlyAllowedFields(data, [
+          'startingBalance',
+          'transactions',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'startingBalance',
+          'transactions',
+          'updatedAt'
+        ]) &&
+        isNonNegativeNumber(data.startingBalance) &&
+        data.transactions is list &&
+        data.transactions.size() <= 500 &&
+        isNonNegativeNumber(data.updatedAt);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -172,6 +197,18 @@ service cloud.firestore {
           isValidCard(request.resource.data, cardId) &&
           areImmutableFieldsUnchanged(['id', 'createdAt']);
         allow delete: if isOwner(userId);
+      }
+
+      // User wallet subcollection (single 'main' document)
+      match /wallet/{walletId} {
+        allow read: if isOwner(userId) && walletId == 'main';
+        allow create: if isOwner(userId) &&
+          walletId == 'main' &&
+          isValidWallet(request.resource.data);
+        allow update: if isOwner(userId) &&
+          walletId == 'main' &&
+          isValidWallet(request.resource.data);
+        allow delete: if isOwner(userId) && walletId == 'main';
       }
     }
   }
